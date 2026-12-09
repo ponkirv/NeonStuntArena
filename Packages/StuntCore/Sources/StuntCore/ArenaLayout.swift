@@ -99,8 +99,18 @@ public enum ArenaLayout {
         return ground + launches
     }()
 
+    /// Horizontal forward for a yaw of 0 is world −Z, toward the middle of the arena from the spawn.
+    public static func chaseForward(yawRadians: Double) -> Vec3 {
+        Vec3(x: sin(yawRadians), y: 0, z: -cos(yawRadians))
+    }
+
+    /// Point the chase camera looks at: just above the car's origin, so the hood stays in frame.
+    public static func chaseLookTarget(carPosition: Vec3) -> Vec3 {
+        carPosition + Vec3(x: 0, y: 0.8, z: 0)
+    }
+
     public static func chaseCameraPosition(carPosition: Vec3, yawRadians: Double) -> Vec3 {
-        let forward = Vec3(x: sin(yawRadians), y: 0, z: -cos(yawRadians))
+        let forward = chaseForward(yawRadians: yawRadians)
         return carPosition - forward * chaseBack + Vec3(x: 0, y: chaseHeight, z: 0)
     }
 

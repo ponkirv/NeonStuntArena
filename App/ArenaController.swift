@@ -1,8 +1,13 @@
 import AppKit
+import os
 import RealityKit
 import SwiftUI
 import simd
 import StuntCore
+
+private enum SceneLog {
+    static let logger = Logger(subsystem: "personal.neonstuntarena", category: "scene")
+}
 
 /// Drives the RealityKit scene from `GameSession`. Physics poses go in; forces come back out.
 @MainActor
@@ -24,6 +29,7 @@ final class ArenaController {
     private var frozen = false
     private var smoothedCamera = SIMD3<Float>(0, 4, 16)
     private var cameraReady = false
+    private var loggedFirstUpdate = false
 
     init(model: GameModel) {
         self.model = model
@@ -43,12 +49,29 @@ final class ArenaController {
         camera.camera.fieldOfViewInDegrees = 68
         camera.camera.near = 0.08
         camera.camera.far = 500
+        // Pose before the first frame. A PerspectiveCamera starts at the origin,
+        // and the origin is the top face of the floor slab. The update subscription
+        // is what used to move it; if that callback never runs, the lens stays
+        // inside the floor and the view is black.
+        let spawn = ArenaLayout.spawnPosition
+        let eye = ArenaLayout.chaseCameraPosition(carPosition: spawn, yawRadians: ArenaLayout.spawnYawRadians)
+        let look = ArenaLayout.chaseLookTarget(carPosition: spawn)
+        smoothedCamera = SIMD3(Float(eye.x), Float(eye.y), Float(eye.z))
+        cameraReady = true
+        camera.look(
+            at: SIMD3(Float(look.x), Float(look.y), Float(look.z)),
+            from: smoothedCamera,
+            relativeTo: nil
+        )
         content.add(camera)
         // macOS RealityView is non-AR. `.virtual` uses the PerspectiveCamera
         // added above. `.default` takes the SwiftUI background (black on ArenaView).
         // RealityViewEnvironment has no solid-color case; the other case is a skybox.
         content.camera = .virtual
         content.environment = .default
+        SceneLog.logger.info(
+            "scene built entities=\(self.entityCount(arena.root) + 1, privacy: .public) camera=\(self.describe(self.camera.position(relativeTo: nil)), privacy: .public) forward=\(self.describe(self.cameraForward), privacy: .public) spawn=\(self.describe(SIMD3(Float(spawn.x), Float(spawn.y), Float(spawn.z))), privacy: .public)"
+        )
 
         // SceneEvents.Update is delivered on the main thread. The handler
         // parameter is not main-actor isolated, so the hop is explicit.
@@ -61,9 +84,27 @@ final class ArenaController {
         appliedRestart = model.restartToken
     }
 
+    private var cameraForward: SIMD3<Float> {
+        camera.orientation(relativeTo: nil).act(SIMD3<Float>(0, 0, -1))
+    }
+
+    private func entityCount(_ entity: Entity) -> Int {
+        entity.children.reduce(1) { $0 + entityCount($1) }
+    }
+
+    private func describe(_ value: SIMD3<Float>) -> String {
+        String(format: "(%.2f, %.2f, %.2f)", value.x, value.y, value.z)
+    }
+
     private func frame(deltaTime: Double) {
         let dt = min(max(deltaTime, 0), 0.05)
         guard let car else { return }
+        if !loggedFirstUpdate {
+            loggedFirstUpdate = true
+            SceneLog.logger.info(
+                "scene update fired camera=\(self.describe(self.camera.position(relativeTo: nil)), privacy: .public) forward=\(self.describe(self.cameraForward), privacy: .public) car=\(self.describe(car.position(relativeTo: nil)), privacy: .public)"
+            )
+        }
 
         if model.restartToken != appliedRestart {
             appliedRestart = model.restartToken
@@ -75,6 +116,9 @@ final class ArenaController {
             for ring in rings.values {
                 ring.isEnabled = true
             }
+            SceneLog.logger.info(
+                "scene reset to spawn car=\(self.describe(spawnPosition), privacy: .public)"
+            )
         }
 
         updateRings()
@@ -95,6 +139,9 @@ final class ArenaController {
             let yaw = yawAngle(car.orientation(relativeTo: nil))
             var position = car.position(relativeTo: nil)
             position.y = max(position.y, 1.05)
+            SceneLog.logger.info(
+                "scene upright reset car=\(self.describe(position), privacy: .public) yaw=\(yaw, privacy: .public)"
+            )
             snapCar(to: position, yaw: yaw)
         }
 
@@ -233,12 +280,11 @@ final class ArenaController {
         let lookTarget: SIMD3<Float>
         switch model.cameraMode {
         case .chase:
-            let chase = ArenaLayout.chaseCameraPosition(
-                carPosition: Vec3(x: Double(position.x), y: Double(position.y), z: Double(position.z)),
-                yawRadians: Double(yaw)
-            )
+            let carPosition = Vec3(x: Double(position.x), y: Double(position.y), z: Double(position.z))
+            let chase = ArenaLayout.chaseCameraPosition(carPosition: carPosition, yawRadians: Double(yaw))
+            let look = ArenaLayout.chaseLookTarget(carPosition: carPosition)
             desired = SIMD3(Float(chase.x), Float(chase.y), Float(chase.z))
-            lookTarget = position + SIMD3<Float>(0, 0.8, 0)
+            lookTarget = SIMD3(Float(look.x), Float(look.y), Float(look.z))
         case .hood:
             desired = position + forward * 0.9 + SIMD3<Float>(0, 0.72, 0)
             lookTarget = desired + forward * 18

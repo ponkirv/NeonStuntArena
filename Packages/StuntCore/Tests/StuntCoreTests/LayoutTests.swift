@@ -74,4 +74,16 @@ import Testing
 
     #expect(camera.z < ArenaLayout.halfExtent - 2)
     #expect(camera.z > spawn.z)
+    #expect(camera.y > 1)
+
+    // Behind the car, looking at the hood: that view direction is the car's forward,
+    // toward the arena center and away from the rear wall.
+    let forward = ArenaLayout.chaseForward(yawRadians: ArenaLayout.spawnYawRadians)
+    let lookTarget = ArenaLayout.chaseLookTarget(carPosition: spawn)
+    let view = (lookTarget - camera).normalized
+    #expect(view.dot(forward) > 0.9)
+    let interior = Vec3(x: 0, y: camera.y, z: 0)
+    #expect((interior - camera).normalized.dot(view) > 0.5)
+    let rearInnerFace = ArenaLayout.halfExtent - 0.75
+    #expect(rearInnerFace - camera.z > 4)
 }
