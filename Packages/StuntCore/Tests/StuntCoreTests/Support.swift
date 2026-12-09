@@ -47,12 +47,25 @@ func rotationFlight(
     return samples
 }
 
+/// Sits the car on the ground until spawn settle ends, at a time before `time` and far from the arena.
+func beginPlay(_ session: inout GameSession, before time: Double = 0) {
+    guard !session.isSettled else { return }
+    let duration = session.rules.settleGroundedDuration
+    let stamp = time - duration - 1
+    _ = session.advance(
+        sample: sample(time: stamp, position: Vec3(x: 0, y: 1, z: 200), grounded: true),
+        input: .idle,
+        deltaTime: max(duration, 0)
+    )
+}
+
 @discardableResult
 func play(
     _ samples: [VehicleSample],
     input: DriveInput = .idle,
     session: inout GameSession
 ) -> [TickOutcome] {
+    beginPlay(&session, before: samples.first?.time ?? 0)
     var previousTime = samples.first?.time ?? 0
     return samples.map { sample in
         let dt = sample.time - previousTime

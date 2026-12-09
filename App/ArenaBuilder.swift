@@ -77,8 +77,8 @@ enum ArenaMaterials {
     )
 
     static let track = PhysicsMaterialResource.generate(
-        staticFriction: 0.95,
-        dynamicFriction: 0.8,
+        staticFriction: Float(VehicleTuning.standard.surfaceStaticFriction),
+        dynamicFriction: Float(VehicleTuning.standard.surfaceDynamicFriction),
         restitution: 0.02
     )
 }
@@ -180,27 +180,22 @@ enum ArenaBuilder {
 
     private static func addRamps(to root: Entity) {
         for ramp in ArenaLayout.ramps {
-            let angle = Float(atan2(ramp.height, ramp.length))
-            let slabLength = Float((ramp.length * ramp.length + ramp.height * ramp.height).squareRoot())
-            let thickness: Float = 0.38
-            let width = Float(ramp.width)
-            let size = SIMD3<Float>(width, thickness, slabLength)
+            let pose = RampPose.make(ramp)
+            let size = SIMD3<Float>(Float(pose.size.x), Float(pose.size.y), Float(pose.size.z))
             let entity = ModelEntity(mesh: .generateBox(size: size), materials: [ArenaMaterials.ramp])
             entity.name = ramp.name
-            let yaw = simd_quatf(angle: Float(ramp.yawRadians), axis: [0, 1, 0])
-            let pitch = simd_quatf(angle: angle, axis: [1, 0, 0])
-            entity.orientation = yaw * pitch
-            let lift = (thickness / 2) * cos(angle) + (slabLength / 2) * sin(angle)
-            entity.position = SIMD3(Float(ramp.position.x), lift, Float(ramp.position.z))
+            let rotation = pose.orientation
+            entity.orientation = simd_quatf(ix: Float(rotation.x), iy: Float(rotation.y), iz: Float(rotation.z), r: Float(rotation.w))
+            entity.position = SIMD3(Float(pose.center.x), Float(pose.center.y), Float(pose.center.z))
             let shape = ShapeResource.generateBox(size: size)
             entity.components.set(CollisionComponent(shapes: [shape]))
             entity.components.set(PhysicsBodyComponent(massProperties: .default, material: ArenaMaterials.track, mode: .static))
 
             let lip = ModelEntity(
-                mesh: .generateBox(size: [width * 0.98, 0.06, 0.12]),
+                mesh: .generateBox(size: [size.x * 0.98, 0.06, 0.12]),
                 materials: [ArenaMaterials.neon]
             )
-            lip.position = [0, thickness / 2 + 0.02, -slabLength / 2 + 0.08]
+            lip.position = [0, size.y / 2 + 0.02, -size.z / 2 + 0.1]
             entity.addChild(lip)
             root.addChild(entity)
         }
@@ -213,16 +208,18 @@ enum ArenaBuilder {
             anchor.name = "ring-\(ring.id)"
             let center = SIMD3<Float>(Float(ring.center.x), Float(ring.center.y), Float(ring.center.z))
             anchor.position = center
-            let normal = SIMD3<Float>(Float(ring.normal.x), Float(ring.normal.y), Float(ring.normal.z))
-            anchor.look(at: center + normal, from: center, relativeTo: nil)
+            let rotation = RingOrientation.looking(along: ring.normal)
+            anchor.orientation = simd_quatf(ix: Float(rotation.x), iy: Float(rotation.y), iz: Float(rotation.z), r: Float(rotation.w))
 
-            let segments = 32
+            let segments = 48
             let radius = Float(ring.radius)
-            let span = radius * 2 * .pi / Float(segments) * 1.08
+            let tube = Float(ArenaLayout.ringTubeRadius)
+            let step = 2 * Float.pi / Float(segments)
+            let span = 2 * radius * sin(step / 2) * 1.25
             for index in 0..<segments {
-                let angle = Float(index) / Float(segments) * 2 * .pi
+                let angle = Float(index) * step
                 let segment = ModelEntity(
-                    mesh: .generateBox(size: [span, 0.16, 0.16]),
+                    mesh: .generateBox(size: [span, tube * 2, tube * 2]),
                     materials: [ArenaMaterials.neon]
                 )
                 segment.position = [cos(angle) * radius, sin(angle) * radius, 0]
@@ -312,7 +309,11 @@ enum ArenaBuilder {
                 mass: Float(tuning.mass),
                 inertia: SIMD3(Float(tuning.inertiaX), Float(tuning.inertiaY), Float(tuning.inertiaZ))
             ),
-            material: .generate(staticFriction: 0.6, dynamicFriction: 0.45, restitution: 0.04),
+            material: .generate(
+                staticFriction: Float(tuning.chassisStaticFriction),
+                dynamicFriction: Float(tuning.chassisDynamicFriction),
+                restitution: 0.02
+            ),
             mode: .dynamic
         )
         body.linearDamping = Float(tuning.linearDamping)

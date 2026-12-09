@@ -1,3 +1,11 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+
 public struct RingSpec: Equatable, Sendable {
     public var id: Int
     public var center: Vec3
@@ -59,24 +67,42 @@ public enum ArenaLayout {
     public static let halfExtent: Double = 40
     public static let floorThickness: Double = 1
     /// Visual tube radius for the glowing ring mesh. Collection uses `RingSpec.radius`.
-    public static let ringTubeRadius: Double = 0.16
-    public static let spawnPosition = Vec3(x: 0, y: 0.55, z: 6)
+    public static let ringTubeRadius: Double = 0.18
+    /// How far the chase camera sits behind the car, and how far above it.
+    public static let chaseBack: Double = 8.4
+    public static let chaseHeight: Double = 2.8
+    /// Facing −Z, with the rear wall and the chase camera behind and the ramps ahead.
+    public static let spawnPosition = Vec3(x: 0, y: 0.5, z: 24)
     public static let spawnYawRadians: Double = 0
 
-    public static let rings: [RingSpec] = [
-        RingSpec(id: 1, center: Vec3(x: 0, y: 2.3, z: -14), normal: Vec3.zAxis, radius: 2.5, thickness: 2.0),
-        RingSpec(id: 2, center: Vec3(x: 16, y: 2.3, z: -6), normal: Vec3.xAxis, radius: 2.4, thickness: 2.0),
-        RingSpec(id: 3, center: Vec3(x: -16, y: 2.3, z: 10), normal: Vec3.xAxis, radius: 2.4, thickness: 2.0),
-        RingSpec(id: 4, center: Vec3(x: 0, y: 2.6, z: -32), normal: Vec3.zAxis, radius: 2.7, thickness: 2.2),
-        RingSpec(id: 5, center: Vec3(x: 22, y: 2.5, z: 14), normal: Vec3.zAxis, radius: 2.5, thickness: 2.1),
-        RingSpec(id: 6, center: Vec3(x: -18, y: 2.7, z: 30), normal: Vec3.zAxis, radius: 2.8, thickness: 2.2),
+    public static let ramps: [RampSpec] = [
+        RampSpec(name: "kicker", position: Vec3(x: 0, y: 0, z: 0), yawRadians: 0, width: 6, length: 12, height: 2.0),
+        RampSpec(name: "medium", position: Vec3(x: -20, y: 0, z: -12), yawRadians: 0, width: 8, length: 14, height: 3.4),
+        RampSpec(name: "large", position: Vec3(x: 20, y: 0, z: -20), yawRadians: 0, width: 10, length: 18, height: 5.2),
     ]
 
-    public static let ramps: [RampSpec] = [
-        RampSpec(name: "kicker", position: Vec3(x: 0, y: 0, z: -22), yawRadians: 0, width: 5, length: 8, height: 1.6),
-        RampSpec(name: "medium", position: Vec3(x: 14, y: 0, z: 4), yawRadians: .pi / 2, width: 7, length: 11, height: 2.8),
-        RampSpec(name: "large", position: Vec3(x: -14, y: 0, z: 20), yawRadians: .pi, width: 9, length: 14, height: 4.4),
-    ]
+    /// Ground hoops you can drive through, plus one launch hoop past each ramp.
+    /// Centers sit high enough that the tube clears the floor, so the hoop is a closed circle.
+    public static let rings: [RingSpec] = {
+        let forward = Vec3(x: 0, y: 0, z: -1)
+        let ground: [RingSpec] = [
+            RingSpec(id: 1, center: Vec3(x: 0, y: 3.35, z: 14), normal: forward, radius: 3.0, thickness: 1.2),
+            RingSpec(id: 2, center: Vec3(x: -16, y: 3.2, z: 18), normal: forward, radius: 2.85, thickness: 1.2),
+            RingSpec(id: 3, center: Vec3(x: 16, y: 3.2, z: 10), normal: forward, radius: 2.85, thickness: 1.2),
+        ]
+        let launches = ramps.enumerated().map { index, ramp in
+            let pose = RampPose.make(ramp)
+            let climb = pose.climbDirection.normalized
+            let center = pose.crest + climb * 9 + Vec3(x: 0, y: 1.6, z: 0)
+            return RingSpec(id: index + 4, center: center, normal: climb, radius: 2.6, thickness: 1.8)
+        }
+        return ground + launches
+    }()
+
+    public static func chaseCameraPosition(carPosition: Vec3, yawRadians: Double) -> Vec3 {
+        let forward = Vec3(x: sin(yawRadians), y: 0, z: -cos(yawRadians))
+        return carPosition - forward * chaseBack + Vec3(x: 0, y: chaseHeight, z: 0)
+    }
 
     public static let walls: [WallSpec] = {
         let height = 5.0
@@ -90,6 +116,80 @@ public enum ArenaLayout {
             WallSpec(position: Vec3(x: -halfExtent, y: y, z: 0), size: Vec3(x: thickness, y: height, z: span)),
         ]
     }()
+}
+
+/// Turns a ring's hole axis into a quaternion whose local −Z is that axis, so a circle drawn in local XY stands in the hole's plane.
+public enum RingOrientation {
+    public static func looking(along normal: Vec3) -> Quat {
+        let axis = normal.normalized
+        guard axis.length > 0 else { return .identity }
+        let from = Vec3(x: 0, y: 0, z: -1)
+        let dot = min(1, max(-1, from.dot(axis)))
+        if dot > 0.999999 { return .identity }
+        if dot < -0.999999 { return .axisAngle(axis: .yAxis, radians: .pi) }
+        let cross = from.cross(axis)
+        return Quat(x: cross.x, y: cross.y, z: cross.z, w: 1 + dot).normalized
+    }
+}
+
+public struct RampPose: Equatable, Sendable {
+    public var center: Vec3
+    public var orientation: Quat
+    /// Box size: width, thickness, length along the slope.
+    public var size: Vec3
+    /// Top of the driving surface where it meets the ground.
+    public var lip: Vec3
+    /// Top of the driving surface at the high end.
+    public var crest: Vec3
+    /// World direction of travel that climbs the slope. Not necessarily horizontal.
+    public var climbDirection: Vec3
+
+    public static let slabThickness = 0.32
+
+    /// Positive pitch about +X raises local −Z, so the low lip is the local +Z end.
+    /// The box center is lifted until that lip's top face sits on y = 0. The end face is then underground, and a car meets a flush surface instead of a step.
+    public static func make(_ ramp: RampSpec, thickness: Double = slabThickness) -> RampPose {
+        let angle = atan2(ramp.height, max(ramp.length, 0.001))
+        let slabLength = (ramp.length * ramp.length + ramp.height * ramp.height).squareRoot()
+        let pitch = Quat.axisAngle(axis: .xAxis, radians: angle)
+        let yaw = Quat.axisAngle(axis: .yAxis, radians: ramp.yawRadians)
+        let orientation = (yaw * pitch).normalized
+        let localLip = Vec3(x: 0, y: thickness / 2, z: slabLength / 2)
+        let localCrest = Vec3(x: 0, y: thickness / 2, z: -slabLength / 2)
+        let rotatedLip = orientation.act(localLip)
+        let center = Vec3(x: ramp.position.x, y: ramp.position.y - rotatedLip.y, z: ramp.position.z)
+        return RampPose(
+            center: center,
+            orientation: orientation,
+            size: Vec3(x: ramp.width, y: thickness, z: slabLength),
+            lip: center + rotatedLip,
+            crest: center + orientation.act(localCrest),
+            climbDirection: orientation.act(Vec3(x: 0, y: 0, z: -1))
+        )
+    }
+
+    public func contains(_ point: Vec3, margin: Double = 0) -> Bool {
+        let local = orientation.inverse.act(point - center)
+        return abs(local.x) <= size.x / 2 + margin
+            && abs(local.y) <= size.y / 2 + margin
+            && abs(local.z) <= size.z / 2 + margin
+    }
+}
+
+extension WallSpec {
+    public func contains(_ point: Vec3, margin: Double = 0) -> Bool {
+        let delta = point - position
+        return abs(delta.x) <= size.x / 2 + margin
+            && abs(delta.y) <= size.y / 2 + margin
+            && abs(delta.z) <= size.z / 2 + margin
+    }
+}
+
+extension RingSpec {
+    /// World Y of the bottom of the visual tube. Above the floor, the hoop is a closed circle.
+    public var tubeBottomY: Double {
+        center.y - radius - ArenaLayout.ringTubeRadius
+    }
 }
 
 public enum GroundProbe {

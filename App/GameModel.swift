@@ -7,14 +7,6 @@ enum CameraMode: Equatable {
     case hood
 }
 
-enum Control: Hashable {
-    case throttle
-    case brake
-    case left
-    case right
-    case boost
-}
-
 struct TrickBanner: Equatable {
     var token: Int
     var title: String
@@ -35,14 +27,14 @@ final class GameModel {
     var cameraMode: CameraMode = .chase
     var isPaused = false
 
-    private var held: Set<Control> = []
+    private var held: Set<PlayKey> = []
     private var resetQueued = false
     private var bannerTask: Task<Void, Never>?
     private var nextBannerToken = 0
 
     var isResetQueued: Bool { resetQueued }
 
-    func set(_ control: Control, held isHeld: Bool) {
+    func set(_ control: PlayKey, held isHeld: Bool) {
         if isHeld {
             held.insert(control)
         } else {
@@ -83,12 +75,7 @@ final class GameModel {
     }
 
     func advance(sample: VehicleSample, deltaTime: Double) -> TickOutcome {
-        var input = DriveInput(
-            throttle: axis(positive: .throttle, negative: .brake),
-            steer: axis(positive: .right, negative: .left),
-            boost: held.contains(.boost),
-            reset: resetQueued
-        )
+        let input = KeyBindings.driveInput(held: held, reset: resetQueued)
         resetQueued = false
         let outcome = session.advance(sample: sample, input: input, deltaTime: deltaTime)
         speedMPH = outcome.speedMPH
@@ -98,10 +85,6 @@ final class GameModel {
             present(landing)
         }
         return outcome
-    }
-
-    private func axis(positive: Control, negative: Control) -> Double {
-        (held.contains(positive) ? 1 : 0) + (held.contains(negative) ? -1 : 0)
     }
 
     private func present(_ landing: LandingResult) {

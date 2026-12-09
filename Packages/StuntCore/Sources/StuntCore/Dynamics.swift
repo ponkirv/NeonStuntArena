@@ -147,7 +147,8 @@ public enum VehicleDynamics {
             forwardNewtons = tuning.airBoostForce
         }
 
-        let steerAuthority = min(1, abs(forwardSpeed) / max(tuning.steerSpeedForFullYaw, 0.001))
+        let speedScale = min(1, abs(forwardSpeed) / max(tuning.steerSpeedForFullYaw, 0.001))
+        let steerAuthority = min(1, max(0, tuning.steerAuthorityAtRest + (1 - tuning.steerAuthorityAtRest) * speedScale))
         let torqueY = isGrounded ? -command.steer * tuning.yawTorque * steerAuthority : 0
         let torqueX = command.pitch * tuning.pitchTorque
         let torqueZ = -command.roll * tuning.rollTorque

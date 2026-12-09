@@ -58,6 +58,9 @@ public struct GameSession: Equatable, Sendable {
     private var boost: BoostMeter
     private var flight: FlightTracker
     private var lastTime: Double?
+    /// False until the car has been grounded long enough after spawn or a reset.
+    public private(set) var isSettled = false
+    private var groundedSettleTime = 0.0
 
     public init(
         rules: Rules = .standard,
@@ -79,6 +82,8 @@ public struct GameSession: Equatable, Sendable {
         boostFraction = boost.fraction
         flight = FlightTracker()
         lastTime = nil
+        isSettled = false
+        groundedSettleTime = 0
     }
 
     public var collectedRingCount: Int { collectedRings.count }
@@ -97,6 +102,8 @@ public struct GameSession: Equatable, Sendable {
         boostFraction = boost.fraction
         flight = FlightTracker()
         lastTime = nil
+        isSettled = false
+        groundedSettleTime = 0
     }
 
     public mutating func advance(sample: VehicleSample, input: DriveInput, deltaTime: Double) -> TickOutcome {
@@ -107,6 +114,25 @@ public struct GameSession: Equatable, Sendable {
 
         let boostActive = boost.advance(held: input.boost, deltaTime: deltaTime)
         boostFraction = boost.fraction
+
+        if input.reset {
+            isSettled = false
+            groundedSettleTime = 0
+            flight = FlightTracker()
+        }
+
+        if !isSettled {
+            if input.reset || !sample.isGrounded {
+                groundedSettleTime = 0
+            } else {
+                groundedSettleTime += max(0, deltaTime)
+            }
+            if groundedSettleTime + 1e-9 >= rules.settleGroundedDuration {
+                isSettled = true
+            }
+            flight = FlightTracker()
+            return outcome(sample: sample, input: input, boostActive: boostActive, landing: nil, newRings: [])
+        }
 
         let speed = Units.milesPerHour(metersPerSecond: sample.velocity.length)
         objectives.noteSpeed(milesPerHour: speed, rules: rules)

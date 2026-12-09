@@ -17,6 +17,8 @@ public struct Rules: Equatable, Sendable {
     public var boostRefillPerSecond: Double
     public var airtimeObjectiveSeconds: Double
     public var speedObjectiveMPH: Double
+    /// Seconds the car must stay on the ground after spawn or a reset before score, combo, rings, and objectives count.
+    public var settleGroundedDuration: Double
 
     public init(
         airtimePointsPerSecond: Int = 1000,
@@ -31,7 +33,8 @@ public struct Rules: Equatable, Sendable {
         boostDrainPerSecond: Double = 0.34,
         boostRefillPerSecond: Double = 0.12,
         airtimeObjectiveSeconds: Double = 2,
-        speedObjectiveMPH: Double = 60
+        speedObjectiveMPH: Double = 60,
+        settleGroundedDuration: Double = 0.45
     ) {
         self.airtimePointsPerSecond = airtimePointsPerSecond
         self.backflipPointsPerHalfTurn = backflipPointsPerHalfTurn
@@ -46,6 +49,7 @@ public struct Rules: Equatable, Sendable {
         self.boostRefillPerSecond = boostRefillPerSecond
         self.airtimeObjectiveSeconds = airtimeObjectiveSeconds
         self.speedObjectiveMPH = speedObjectiveMPH
+        self.settleGroundedDuration = settleGroundedDuration
     }
 
     public static let standard = Rules()
@@ -67,6 +71,13 @@ public struct VehicleTuning: Equatable, Sendable {
     public var rollTorque: Double
     /// Forward speed (m/s) at which steer reaches full yaw torque.
     public var steerSpeedForFullYaw: Double
+    /// Share of full yaw torque available while stopped. Speed raises it to 1.
+    public var steerAuthorityAtRest: Double
+    /// Physics-material friction of the chassis. Combined with the road, this is what yaw has to overcome.
+    public var chassisStaticFriction: Double
+    public var chassisDynamicFriction: Double
+    public var surfaceStaticFriction: Double
+    public var surfaceDynamicFriction: Double
     public var quadraticDrag: Double
     public var lateralGrip: Double
     public var downforce: Double
@@ -88,17 +99,22 @@ public struct VehicleTuning: Equatable, Sendable {
         brakeForce: Double = 22_000,
         airBoostForce: Double = 8_000,
         boostMultiplier: Double = 1.75,
-        yawTorque: Double = 7_000,
+        yawTorque: Double = 20_000,
         pitchTorque: Double = 16_000,
         rollTorque: Double = 14_000,
-        steerSpeedForFullYaw: Double = 6,
+        steerSpeedForFullYaw: Double = 8,
+        steerAuthorityAtRest: Double = 0.85,
+        chassisStaticFriction: Double = 0.25,
+        chassisDynamicFriction: Double = 0.18,
+        surfaceStaticFriction: Double = 0.35,
+        surfaceDynamicFriction: Double = 0.28,
         quadraticDrag: Double = 14,
         lateralGrip: Double = 4_500,
-        downforce: Double = 6_000,
+        downforce: Double = 2_000,
         uprightTorque: Double = 9_000,
         uprightMinimumUpDot: Double = 0.25,
         linearDamping: Double = 0.12,
-        groundedAngularDamping: Double = 2.4,
+        groundedAngularDamping: Double = 2.0,
         airborneAngularDamping: Double = 0.35,
         chassisSize: Vec3 = Vec3(x: 1.85, y: 0.72, z: 4.15)
     ) {
@@ -114,6 +130,11 @@ public struct VehicleTuning: Equatable, Sendable {
         self.pitchTorque = pitchTorque
         self.rollTorque = rollTorque
         self.steerSpeedForFullYaw = steerSpeedForFullYaw
+        self.steerAuthorityAtRest = steerAuthorityAtRest
+        self.chassisStaticFriction = chassisStaticFriction
+        self.chassisDynamicFriction = chassisDynamicFriction
+        self.surfaceStaticFriction = surfaceStaticFriction
+        self.surfaceDynamicFriction = surfaceDynamicFriction
         self.quadraticDrag = quadraticDrag
         self.lateralGrip = lateralGrip
         self.downforce = downforce
@@ -126,4 +147,14 @@ public struct VehicleTuning: Equatable, Sendable {
     }
 
     public static let standard = VehicleTuning()
+
+    /// Yaw moment the contact patch can resist, using the larger of the two frictions
+    /// and a patch radius of 0.4 times the chassis diagonal. Steering torque has to beat this.
+    public static func resistingYawMoment(_ tuning: VehicleTuning) -> Double {
+        let normal = tuning.mass * 9.81 + max(0, tuning.downforce)
+        let diagonal = (tuning.chassisSize.x * tuning.chassisSize.x + tuning.chassisSize.z * tuning.chassisSize.z).squareRoot()
+        let patchRadius = 0.4 * diagonal
+        let friction = max(tuning.chassisStaticFriction, tuning.surfaceStaticFriction)
+        return friction * normal * patchRadius
+    }
 }

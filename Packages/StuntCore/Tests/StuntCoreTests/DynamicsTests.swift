@@ -74,17 +74,38 @@ import Testing
     #expect(forces.torqueZ < 0)
 }
 
-@Test func steerNeedsSpeedAndAirborneBoostStillPushesForward() {
+@Test func steerWorksWhileStoppedAndReachesFullLockWithSpeed() {
     var tuning = VehicleTuning.standard
     tuning.quadraticDrag = 0
+    let steer = DriveCommand(longitudinal: 0, steer: 1, pitch: 0, roll: 0, boostActive: false, thrustMultiplier: 1, reset: false)
     let stopped = VehicleDynamics.forces(
-        command: DriveCommand(longitudinal: 0, steer: 1, pitch: 0, roll: 0, boostActive: false, thrustMultiplier: 1, reset: false),
+        command: steer,
         velocity: .zero,
         orientation: .identity,
         isGrounded: true,
         tuning: tuning
     )
-    #expect(stopped.torqueY == 0)
+    let restTorque = abs(stopped.torqueY)
+    #expect(abs(restTorque - tuning.yawTorque * tuning.steerAuthorityAtRest) < 1e-6)
+    #expect(restTorque > VehicleTuning.resistingYawMoment(tuning))
+
+    let rolling = VehicleDynamics.forces(
+        command: steer,
+        velocity: Vec3(x: 0, y: 0, z: -tuning.steerSpeedForFullYaw),
+        orientation: .identity,
+        isGrounded: true,
+        tuning: tuning
+    )
+    #expect(abs(rolling.torqueY + tuning.yawTorque) < 1e-6)
+
+    let reversing = VehicleDynamics.forces(
+        command: steer,
+        velocity: Vec3(x: 0, y: 0, z: tuning.steerSpeedForFullYaw),
+        orientation: .identity,
+        isGrounded: true,
+        tuning: tuning
+    )
+    #expect(abs(reversing.torqueY + tuning.yawTorque) < 1e-6)
 
     let airBoost = VehicleDynamics.forces(
         command: DriveCommand(longitudinal: 0, steer: 0, pitch: 1, roll: 0, boostActive: true, thrustMultiplier: tuning.boostMultiplier, reset: false),

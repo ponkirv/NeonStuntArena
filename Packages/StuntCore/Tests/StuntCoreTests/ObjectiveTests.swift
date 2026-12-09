@@ -3,6 +3,7 @@ import Testing
 
 @Test func speedObjectiveCompletesAt60MilesPerHour() {
     var session = GameSession()
+    beginPlay(&session)
     let exactly = Units.metersPerSecond(milesPerHour: 60)
     let under = session.advance(
         sample: sample(time: 0, velocity: Vec3(x: 0, y: 0, z: -(exactly * 0.99)), grounded: true),
@@ -23,6 +24,7 @@ import Testing
 
 @Test func airtimeObjectiveCompletesWhileStillAirborne() {
     var session = GameSession()
+    beginPlay(&session)
     _ = session.advance(sample: sample(time: 0, grounded: true), input: .idle, deltaTime: 0)
     _ = session.advance(sample: sample(time: 0, grounded: false), input: .idle, deltaTime: 0)
     _ = session.advance(sample: sample(time: 1.9, grounded: false), input: .idle, deltaTime: 1.9)
@@ -72,6 +74,7 @@ import Testing
     #expect(!RingSpec(id: 8, center: .zero, normal: .zero, radius: 2, thickness: 1).contains(.zero))
 
     var session = GameSession()
+    beginPlay(&session)
     let first = ArenaLayout.rings[0]
     let entered = session.advance(
         sample: sample(time: 0, position: first.center, grounded: true),

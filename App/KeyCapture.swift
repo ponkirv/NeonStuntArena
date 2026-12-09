@@ -68,18 +68,17 @@ final class KeyView: NSView {
 
     /// True when the event was consumed.
     private func handle(_ fact: KeyFact) -> Bool {
-        if fact.command || fact.control { return false }
-        guard let action = Self.action(for: fact) else { return false }
+        guard let key = KeyBindings.playKey(for: fact.physicalKey) else { return false }
         if fact.isKeyUp {
-            if case .held(let control) = action {
-                model.set(control, held: false)
+            if KeyBindings.isHeld(key) {
+                model.set(key, held: false)
             }
             return true
         }
         if fact.isRepeat { return true }
-        switch action {
-        case .held(let control):
-            model.set(control, held: true)
+        switch key {
+        case .throttle, .brake, .steerLeft, .steerRight, .boost:
+            model.set(key, held: true)
         case .pause:
             model.togglePause()
         case .reset:
@@ -89,35 +88,6 @@ final class KeyView: NSView {
         }
         return true
     }
-
-    private enum Action {
-        case held(Control)
-        case pause
-        case reset
-        case camera
-    }
-
-    private static func action(for fact: KeyFact) -> Action? {
-        switch fact.keyCode {
-        case 126: return .held(.throttle)
-        case 125: return .held(.brake)
-        case 123: return .held(.left)
-        case 124: return .held(.right)
-        case 49: return .held(.boost)
-        case 53: return .pause
-        default: break
-        }
-        switch fact.characters?.lowercased() {
-        case "w": return .held(.throttle)
-        case "s": return .held(.brake)
-        case "a": return .held(.left)
-        case "d": return .held(.right)
-        case " ": return .held(.boost)
-        case "r": return .reset
-        case "c": return .camera
-        default: return nil
-        }
-    }
 }
 
 /// The key fields the game reads, copied on the main actor from `NSEvent`.
@@ -126,16 +96,32 @@ private struct KeyFact: Sendable {
     var characters: String?
     var command: Bool
     var control: Bool
+    var function: Bool
+    var numericPad: Bool
     var isRepeat: Bool
     var isKeyUp: Bool
 
     @MainActor
     init(_ event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         keyCode = event.keyCode
         characters = event.charactersIgnoringModifiers
-        command = event.modifierFlags.contains(.command)
-        control = event.modifierFlags.contains(.control)
+        command = flags.contains(.command)
+        control = flags.contains(.control)
+        function = flags.contains(.function)
+        numericPad = flags.contains(.numericPad)
         isRepeat = event.isARepeat
         isKeyUp = event.type == .keyUp
+    }
+
+    var physicalKey: PhysicalKey {
+        PhysicalKey(
+            keyCode: keyCode,
+            characters: characters ?? "",
+            command: command,
+            control: control,
+            function: function,
+            numericPad: numericPad
+        )
     }
 }

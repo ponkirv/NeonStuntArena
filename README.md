@@ -41,8 +41,8 @@ swift test --package-path Packages/StuntCore
 | --- | --- | --- |
 | W / Up | Throttle | Nose down (frontflip) |
 | S / Down | Brake and reverse | Nose up (backflip) |
-| A / Left | Steer left | Roll left |
-| D / Right | Steer right | Roll right |
+| A / Left | Steer left, including from a stop | Roll left |
+| D / Right | Steer right, including from a stop | Roll right |
 | Space | Boost | Boost |
 | R | Set the car upright, keeping its heading | Cancels the current trick |
 | C | Cycle chase and hood cameras | Same |
@@ -54,7 +54,7 @@ Forward is the car's local −Z axis, which is also the direction a RealityKit c
 
 ## Scoring
 
-Points are awarded only on a clean landing (the car's up axis is within about 60° of vertical). Tricks are counted in 180° steps, with 25° of slack, from the rotation accumulated during the flight. A 360° flip is `180 × 2`. Landing on the roof is a crash: no points, and the combo returns to ×1. Landing on the side scores nothing and leaves the combo alone.
+The car has to sit on the ground for a moment after launch, restart, or an upright reset before score, rings, and objectives count, so the drop onto the floor is not a trick. After that, points are awarded only on a clean landing (the car's up axis is within about 60° of vertical). Tricks are counted in 180° steps, with 25° of slack, from the rotation accumulated during the flight. A 360° flip is `180 × 2`. Landing on the roof is a crash: no points, and the combo returns to ×1. Landing on the side scores nothing and leaves the combo alone.
 
 | Event | Points, before the combo |
 | --- | --- |

@@ -233,7 +233,11 @@ final class ArenaController {
         let lookTarget: SIMD3<Float>
         switch model.cameraMode {
         case .chase:
-            desired = position - forward * 8.4 + SIMD3<Float>(0, 2.8, 0)
+            let chase = ArenaLayout.chaseCameraPosition(
+                carPosition: Vec3(x: Double(position.x), y: Double(position.y), z: Double(position.z)),
+                yawRadians: Double(yaw)
+            )
+            desired = SIMD3(Float(chase.x), Float(chase.y), Float(chase.z))
             lookTarget = position + SIMD3<Float>(0, 0.8, 0)
         case .hood:
             desired = position + forward * 0.9 + SIMD3<Float>(0, 0.72, 0)
