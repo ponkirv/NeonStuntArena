@@ -117,7 +117,7 @@ final class ArenaController {
                 ring.isEnabled = true
             }
             SceneLog.logger.info(
-                "scene reset to spawn car=\(self.describe(spawnPosition), privacy: .public)"
+                "scene reset to spawn car=\(self.describe(self.spawnPosition), privacy: .public)"
             )
         }
 
