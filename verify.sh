@@ -6,6 +6,29 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
 
+# StuntCore types are not visible unless the file imports the module. Catch that
+# before xcodebuild, including on a machine with no Xcode.
+types="$(
+  grep -hE '^public (struct|enum|class|typealias) ' Packages/StuntCore/Sources/StuntCore/*.swift \
+    | sed -E 's/^public (struct|enum|class|typealias) ([A-Za-z0-9_]+).*/\2/' \
+    | sort -u
+)"
+import_errors=0
+for file in App/*.swift; do
+  if grep -qE '^import StuntCore$' "$file"; then
+    continue
+  fi
+  for name in $types; do
+    if grep -qE "\\b${name}\\b" "$file"; then
+      echo "error: $file uses StuntCore type $name without 'import StuntCore'" >&2
+      import_errors=1
+    fi
+  done
+done
+if [[ "$import_errors" -ne 0 ]]; then
+  exit 1
+fi
+
 if ! command -v xcodegen >/dev/null 2>&1; then
   echo "error: xcodegen is not installed. Install it with: brew install xcodegen" >&2
   exit 1

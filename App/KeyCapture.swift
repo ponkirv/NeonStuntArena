@@ -1,4 +1,5 @@
 import AppKit
+import StuntCore
 import SwiftUI
 
 @MainActor
