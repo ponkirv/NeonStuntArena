@@ -9,5 +9,6 @@ struct ArenaView: View {
         RealityView { content in
             controller.build(&content)
         }
+        .background(Color.black)
     }
 }

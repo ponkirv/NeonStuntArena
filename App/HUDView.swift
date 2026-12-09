@@ -166,6 +166,7 @@ struct HUDView: View {
     }
 }
 
+@MainActor
 private struct TrickBannerView: View {
     var banner: TrickBanner
 

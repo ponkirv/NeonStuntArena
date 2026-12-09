@@ -48,9 +48,15 @@ final class KeyView: NSView {
 
     func start() {
         guard monitor == nil else { return }
+        // AppKit delivers local monitors on the main thread. The handler is
+        // not annotated main-actor isolated, and KeyView is. The hop returns
+        // Bool: `assumeIsolated` requires a Sendable result, and NSEvent is not.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            guard let self else { return event }
-            return self.handle(event)
+            let consumed = MainActor.assumeIsolated { () -> Bool in
+                guard let self else { return false }
+                return self.handle(KeyFact(event))
+            }
+            return consumed ? nil : event
         }
     }
 
@@ -60,18 +66,17 @@ final class KeyView: NSView {
         self.monitor = nil
     }
 
-    private func handle(_ event: NSEvent) -> NSEvent? {
-        if event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control) {
-            return event
-        }
-        guard let action = Self.action(for: event) else { return event }
-        if event.type == .keyUp {
+    /// True when the event was consumed.
+    private func handle(_ fact: KeyFact) -> Bool {
+        if fact.command || fact.control { return false }
+        guard let action = Self.action(for: fact) else { return false }
+        if fact.isKeyUp {
             if case .held(let control) = action {
                 model.set(control, held: false)
             }
-            return nil
+            return true
         }
-        if event.isARepeat { return nil }
+        if fact.isRepeat { return true }
         switch action {
         case .held(let control):
             model.set(control, held: true)
@@ -82,7 +87,7 @@ final class KeyView: NSView {
         case .camera:
             model.cycleCamera()
         }
-        return nil
+        return true
     }
 
     private enum Action {
@@ -92,8 +97,8 @@ final class KeyView: NSView {
         case camera
     }
 
-    private static func action(for event: NSEvent) -> Action? {
-        switch event.keyCode {
+    private static func action(for fact: KeyFact) -> Action? {
+        switch fact.keyCode {
         case 126: return .held(.throttle)
         case 125: return .held(.brake)
         case 123: return .held(.left)
@@ -102,7 +107,7 @@ final class KeyView: NSView {
         case 53: return .pause
         default: break
         }
-        switch event.charactersIgnoringModifiers?.lowercased() {
+        switch fact.characters?.lowercased() {
         case "w": return .held(.throttle)
         case "s": return .held(.brake)
         case "a": return .held(.left)
@@ -112,5 +117,25 @@ final class KeyView: NSView {
         case "c": return .camera
         default: return nil
         }
+    }
+}
+
+/// The key fields the game reads, copied on the main actor from `NSEvent`.
+private struct KeyFact: Sendable {
+    var keyCode: UInt16
+    var characters: String?
+    var command: Bool
+    var control: Bool
+    var isRepeat: Bool
+    var isKeyUp: Bool
+
+    @MainActor
+    init(_ event: NSEvent) {
+        keyCode = event.keyCode
+        characters = event.charactersIgnoringModifiers
+        command = event.modifierFlags.contains(.command)
+        control = event.modifierFlags.contains(.control)
+        isRepeat = event.isARepeat
+        isKeyUp = event.type == .keyUp
     }
 }

@@ -6,9 +6,11 @@ It is a personal project for Irving, inspired by Aymeric Rabot's browser game [R
 
 ## Requirements
 
-- macOS 26
-- Xcode 26, which includes the Swift 6 language mode and the current macOS SDK
+- macOS 27
+- Xcode 27 (Swift 6 language mode, macOS 27 SDK)
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
+
+The deployment target is macOS 27.0, the current SDK's major version. The RealityKit view APIs used here also exist on macOS 15, so the target can be lowered later without a rewrite.
 
 Signing is **Sign to Run Locally** (automatic, ad-hoc identity `-`, no development team). The project does not commit a team ID. `verify.sh` passes `CODE_SIGNING_ALLOWED=NO` so the command-line build does not need a certificate.
 
@@ -90,15 +92,15 @@ Packages/StuntCore/      scoring, tricks, combo, objectives, boost, arena data
 
 Version 1 is one arena, one car, chase and hood cameras, four objectives, and the scoring rules above. It does not include a track editor, replays, multiplayer, or the loop obstacles from the reference video. Force magnitudes in `VehicleTuning` are a starting point and have not been felt on a Mac.
 
-## If the Mac build fails
+## Mac build notes
 
-These calls match the current RealityKit and SwiftUI docs, but this repo was not compiled with Xcode. Check these first:
+Scene types (`ArenaMaterials`, `ArenaBuild`, `ArenaBuilder`) are `@MainActor`. RealityKit materials are not `Sendable`, and `PhysicsMaterialResource.generate` plus `Entity.addChild` are main-actor isolated on the macOS 27 SDK.
 
-- `RealityView` on macOS passes `inout RealityViewCameraContent`. The app sets `content.camera = .virtual` and `content.environment.background = .color(.black)`.
-- `SceneEvents.Update` is observed with `content.subscribe`, and the handler uses `MainActor.assumeIsolated` because the event arrives on the main thread. The subscription is stored on `ArenaController`.
-- Dynamic bodies use `PhysicsBodyComponent`, `CollisionComponent`, and `PhysicsMotionComponent`. Reset and pause switch the body to `.kinematic`, write a zero velocity, then return it to `.dynamic`. The simulator ignores velocity writes while the body is dynamic.
-- Forces use `clearForcesAndTorques`, `addForce`, and `addTorque` on `ModelEntity`.
-- Ground contact is a downward `Scene.raycast`. Hits on the car are ignored.
-- Materials use `SimpleMaterial` (`color` / `metallic` / `roughness`) and `UnlitMaterial(color:applyPostProcessToneMap:)`. Lights use the `.light` shortcut on `SpotLight`, `PointLight`, and `DirectionalLight`.
-- Keyboard input is an AppKit local event monitor. Command and Control chords are left for the system.
-- `String(localized:)` keys live in `App/Localizable.xcstrings`. `String(format:locale:)` applies the numeric formats.
+`RealityViewCameraContent` is the SwiftUI overlay on RealityKit, so `ArenaController` imports SwiftUI. The camera is `.virtual`. `RealityViewEnvironment` only provides `.default` and `.skybox`; the night background is the SwiftUI black behind the view, which `.default` is documented to use.
+
+Still worth a look on the first successful run:
+
+- `SceneEvents.Update` and the key monitor hop with `MainActor.assumeIsolated`. Both callbacks are documented to arrive on the main thread. If a future SDK moves them, that call traps instead of compiling.
+- Pause and reset switch the body to `.kinematic`, write a zero `PhysicsMotionComponent` velocity, then return it to `.dynamic`. The simulator ignores velocity writes while the body is dynamic, so the write may need a frame to stick.
+- `Scene.raycast` is marked `@preconcurrency`. Hits on the car are ignored.
+- Force magnitudes in `VehicleTuning` are still a starting point, and the default image-based light may wash out the night because there is no solid-color environment on `RealityView`.

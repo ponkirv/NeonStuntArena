@@ -1,5 +1,6 @@
 import AppKit
 import RealityKit
+import SwiftUI
 import simd
 import StuntCore
 
@@ -43,10 +44,14 @@ final class ArenaController {
         camera.camera.near = 0.08
         camera.camera.far = 500
         content.add(camera)
-        // macOS RealityView is non-AR. Pin the virtual camera so PerspectiveCamera is the view.
+        // macOS RealityView is non-AR. `.virtual` uses the PerspectiveCamera
+        // added above. `.default` takes the SwiftUI background (black on ArenaView).
+        // RealityViewEnvironment has no solid-color case; the other case is a skybox.
         content.camera = .virtual
-        content.environment.background = .color(.black)
+        content.environment = .default
 
+        // SceneEvents.Update is delivered on the main thread. The handler
+        // parameter is not main-actor isolated, so the hop is explicit.
         updateSubscription = content.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             let delta = event.deltaTime
             MainActor.assumeIsolated {

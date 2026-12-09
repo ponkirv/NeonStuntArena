@@ -145,6 +145,7 @@ final class GameModel {
     }
 }
 
+@MainActor
 enum L10n {
     static func trick(_ kind: TrickKind) -> String {
         switch kind {

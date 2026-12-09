@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates the Xcode project, builds the macOS app, and runs the StuntCore
-# Swift Testing package. Run this on a Mac with Xcode 26 and XcodeGen.
+# Swift Testing package. Run this on a Mac with Xcode 27 and XcodeGen.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")" && pwd)"

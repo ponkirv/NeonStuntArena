@@ -3,6 +3,10 @@ import RealityKit
 import simd
 import StuntCore
 
+/// Materials and the physics surface are RealityKit values. They are not
+/// `Sendable`, and `PhysicsMaterialResource.generate` is main-actor isolated,
+/// so the cache lives on the main actor with the rest of the scene.
+@MainActor
 enum ArenaMaterials {
     static let floor: SimpleMaterial = {
         var material = SimpleMaterial()
@@ -79,6 +83,7 @@ enum ArenaMaterials {
     )
 }
 
+@MainActor
 struct ArenaBuild {
     var root: Entity
     var car: ModelEntity
@@ -89,6 +94,7 @@ struct ArenaBuild {
     var searchlights: [SpotLight]
 }
 
+@MainActor
 enum ArenaBuilder {
     static func makeArena() -> ArenaBuild {
         let root = Entity()
