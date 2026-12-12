@@ -114,16 +114,42 @@ public enum ArenaLayout {
         return carPosition - forward * chaseBack + Vec3(x: 0, y: chaseHeight, z: 0)
     }
 
+    /// Height of the invisible perimeter walls. Taller than the biggest ramp launch, so a jump cannot clear them.
+    public static let wallHeight: Double = 8
+    /// Thick enough that a fast car cannot tunnel through in one physics step.
+    public static let wallThickness: Double = 1
+    /// The walls' inner faces sit at +-halfExtent, so the playable floor is exactly that square.
+    public static let wallInnerFace: Double = halfExtent
+    /// Slack past the outer wall face before a car counts as out of bounds.
+    public static let outOfBoundsMargin: Double = 2
+    /// Below this world Y the car has fallen off the world.
+    public static let fallLimitY: Double = -5
+    /// Width of the neon strip painted on the floor along each wall's inner face.
+    public static let edgeStripWidth: Double = 0.12
+    public static let edgeStripHeight: Double = 0.03
+
     public static let walls: [WallSpec] = {
-        let height = 5.0
-        let thickness = 1.5
-        let span = halfExtent * 2 + thickness
-        let y = height / 2
+        let offset = halfExtent + wallThickness / 2
+        let span = halfExtent * 2 + wallThickness * 2
+        let y = wallHeight / 2
         return [
-            WallSpec(position: Vec3(x: 0, y: y, z: -halfExtent), size: Vec3(x: span, y: height, z: thickness)),
-            WallSpec(position: Vec3(x: 0, y: y, z: halfExtent), size: Vec3(x: span, y: height, z: thickness)),
-            WallSpec(position: Vec3(x: halfExtent, y: y, z: 0), size: Vec3(x: thickness, y: height, z: span)),
-            WallSpec(position: Vec3(x: -halfExtent, y: y, z: 0), size: Vec3(x: thickness, y: height, z: span)),
+            WallSpec(position: Vec3(x: 0, y: y, z: -offset), size: Vec3(x: span, y: wallHeight, z: wallThickness)),
+            WallSpec(position: Vec3(x: 0, y: y, z: offset), size: Vec3(x: span, y: wallHeight, z: wallThickness)),
+            WallSpec(position: Vec3(x: offset, y: y, z: 0), size: Vec3(x: wallThickness, y: wallHeight, z: span)),
+            WallSpec(position: Vec3(x: -offset, y: y, z: 0), size: Vec3(x: wallThickness, y: wallHeight, z: span)),
+        ]
+    }()
+
+    /// Flat neon strips on the floor just inside the walls, so the edge reads at night.
+    public static let edgeStrips: [WallSpec] = {
+        let offset = halfExtent - edgeStripWidth / 2
+        let span = halfExtent * 2
+        let y = edgeStripHeight / 2
+        return [
+            WallSpec(position: Vec3(x: 0, y: y, z: -offset), size: Vec3(x: span, y: edgeStripHeight, z: edgeStripWidth)),
+            WallSpec(position: Vec3(x: 0, y: y, z: offset), size: Vec3(x: span, y: edgeStripHeight, z: edgeStripWidth)),
+            WallSpec(position: Vec3(x: offset, y: y, z: 0), size: Vec3(x: edgeStripWidth, y: edgeStripHeight, z: span - edgeStripWidth * 2)),
+            WallSpec(position: Vec3(x: -offset, y: y, z: 0), size: Vec3(x: edgeStripWidth, y: edgeStripHeight, z: span - edgeStripWidth * 2)),
         ]
     }()
 }

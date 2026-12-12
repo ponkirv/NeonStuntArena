@@ -106,6 +106,15 @@ public struct GameSession: Equatable, Sendable {
         groundedSettleTime = 0
     }
 
+    /// The car left the arena and was put back at the spawn. Counts as a crash: the combo drops to 1,
+    /// the score stays, and the car must settle again before anything scores.
+    public mutating func noteOutOfBounds() {
+        combo = 1
+        isSettled = false
+        groundedSettleTime = 0
+        flight = FlightTracker()
+    }
+
     public mutating func advance(sample: VehicleSample, input: DriveInput, deltaTime: Double) -> TickOutcome {
         if let lastTime, sample.time + 1e-4 < lastTime {
             return outcome(sample: sample, input: input, boostActive: boost.fraction > 0 && input.boost, landing: nil, newRings: [])

@@ -2,7 +2,7 @@
 
 A small macOS stunt-driving game. You drive a low-poly coupe around a dark arena, boost off the ramps, fly through glowing rings, and land flips for points.
 
-It is a personal project for Irving, inspired by Aymeric Rabot's browser game [Roadster Stunt Arena](https://ragingbot.app/roadster). The arena is original geometry. There is no Tesla branding, and none of that game's assets.
+It is a personal project for Irving, inspired by Aymeric Rabot's browser game [Roadster Stunt Arena](https://ragingbot.app/roadster). The arena is original geometry. The car is an original design, with no logos or badges, and none of that game's assets.
 
 ## Requirements
 

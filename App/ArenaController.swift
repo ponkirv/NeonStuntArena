@@ -30,6 +30,7 @@ final class ArenaController {
     private var smoothedCamera = SIMD3<Float>(0, 4, 16)
     private var cameraReady = false
     private var loggedFirstUpdate = false
+    private var nozzlesGlowing = false
 
     init(model: GameModel) {
         self.model = model
@@ -145,6 +146,18 @@ final class ArenaController {
             snapCar(to: position, yaw: yaw)
         }
 
+        let worldPosition = car.position(relativeTo: nil)
+        let carVec = Vec3(x: Double(worldPosition.x), y: Double(worldPosition.y), z: Double(worldPosition.z))
+        if ArenaBounds.isOutOfBounds(carVec) {
+            SceneLog.logger.info(
+                "scene out of bounds car=\(self.describe(worldPosition), privacy: .public) respawn=\(self.describe(self.spawnPosition), privacy: .public)"
+            )
+            model.respawnAfterFall()
+            snapCar(to: spawnPosition, yaw: Float(ArenaLayout.spawnYawRadians))
+            wheelSpin = 0
+            cameraReady = false
+        }
+
         simTime += dt
         let sample = readSample(car: car)
         let outcome = model.advance(sample: sample, deltaTime: dt)
@@ -239,9 +252,15 @@ final class ArenaController {
             wheel.orientation = spin
         }
 
-        let flame: Float = boostActive ? 1.7 : 0.35
-        for thruster in thrusters {
-            thruster.scale = SIMD3(repeating: flame)
+        if boostActive != nozzlesGlowing {
+            nozzlesGlowing = boostActive
+            for nozzle in thrusters {
+                if boostActive {
+                    nozzle.model?.materials = [ArenaMaterials.nozzleGlow]
+                } else {
+                    nozzle.model?.materials = [ArenaMaterials.nozzleIdle]
+                }
+            }
         }
 
         let puff = min(1, speed / 18)

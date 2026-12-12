@@ -84,6 +84,6 @@ import Testing
     #expect(view.dot(forward) > 0.9)
     let interior = Vec3(x: 0, y: camera.y, z: 0)
     #expect((interior - camera).normalized.dot(view) > 0.5)
-    let rearInnerFace = ArenaLayout.halfExtent - 0.75
+    let rearInnerFace = ArenaLayout.wallInnerFace
     #expect(rearInnerFace - camera.z > 4)
 }

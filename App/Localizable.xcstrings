@@ -341,6 +341,17 @@
           }
         }
       }
+    },
+    "trick.outOfBounds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Out of bounds"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

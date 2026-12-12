@@ -16,19 +16,41 @@ enum ArenaMaterials {
         return material
     }()
 
-    static let paint: SimpleMaterial = {
-        var material = SimpleMaterial()
-        material.color = .init(tint: NSColor(red: 0.9, green: 0.92, blue: 0.95, alpha: 1))
-        material.metallic = .init(floatLiteral: 0.72)
-        material.roughness = .init(floatLiteral: 0.22)
+    /// Aerospace-white satin: mostly matte, with a faint clearcoat sheen.
+    static let paint: PhysicallyBasedMaterial = {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: NSColor(red: 0.93, green: 0.94, blue: 0.95, alpha: 1))
+        material.metallic = .init(floatLiteral: 0.12)
+        material.roughness = .init(floatLiteral: 0.44)
+        material.clearcoat = .init(floatLiteral: 0.3)
+        material.clearcoatRoughness = .init(floatLiteral: 0.5)
         return material
     }()
 
-    static let glass: SimpleMaterial = {
+    /// Gold-tinted canopy glass: metallic and fairly reflective.
+    static let canopy: PhysicallyBasedMaterial = {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: NSColor(red: 0.9, green: 0.7, blue: 0.22, alpha: 1))
+        material.metallic = .init(floatLiteral: 0.92)
+        material.roughness = .init(floatLiteral: 0.14)
+        material.clearcoat = .init(floatLiteral: 1)
+        material.clearcoatRoughness = .init(floatLiteral: 0.05)
+        return material
+    }()
+
+    static let titanium: SimpleMaterial = {
         var material = SimpleMaterial()
-        material.color = .init(tint: NSColor(red: 0.04, green: 0.05, blue: 0.07, alpha: 1))
-        material.metallic = .init(floatLiteral: 0.15)
-        material.roughness = .init(floatLiteral: 0.08)
+        material.color = .init(tint: NSColor(red: 0.21, green: 0.22, blue: 0.24, alpha: 1))
+        material.metallic = .init(floatLiteral: 0.9)
+        material.roughness = .init(floatLiteral: 0.38)
+        return material
+    }()
+
+    static let spoke: SimpleMaterial = {
+        var material = SimpleMaterial()
+        material.color = .init(tint: NSColor(red: 0.72, green: 0.74, blue: 0.77, alpha: 1))
+        material.metallic = .init(floatLiteral: 0.9)
+        material.roughness = .init(floatLiteral: 0.3)
         return material
     }()
 
@@ -66,8 +88,10 @@ enum ArenaMaterials {
         applyPostProcessToneMap: false
     )
 
-    static let thruster = UnlitMaterial(
-        color: NSColor(red: 1, green: 0.42, blue: 0.14, alpha: 1),
+    static let nozzleIdle = titanium
+
+    static let nozzleGlow = UnlitMaterial(
+        color: NSColor(red: 0.55, green: 0.95, blue: 1, alpha: 1),
         applyPostProcessToneMap: false
     )
 
@@ -157,23 +181,24 @@ enum ArenaBuilder {
         root.addChild(grid)
     }
 
+    /// The walls have a collider and a physics body but no mesh, so they are invisible.
+    /// The neon strips along the floor edge show where they are.
     private static func addWalls(to root: Entity) {
         for (index, wall) in ArenaLayout.walls.enumerated() {
             let size = SIMD3<Float>(Float(wall.size.x), Float(wall.size.y), Float(wall.size.z))
-            let entity = ModelEntity(mesh: .generateBox(size: size), materials: [ArenaMaterials.dark])
+            let entity = Entity()
             entity.name = "wall-\(index)"
             entity.position = SIMD3(Float(wall.position.x), Float(wall.position.y), Float(wall.position.z))
             let shape = ShapeResource.generateBox(size: size)
             entity.components.set(CollisionComponent(shapes: [shape]))
             entity.components.set(PhysicsBodyComponent(massProperties: .default, material: ArenaMaterials.track, mode: .static))
-
-            let capHeight: Float = 0.08
-            let cap = ModelEntity(
-                mesh: .generateBox(size: [size.x, capHeight, size.z]),
-                materials: [ArenaMaterials.neon]
-            )
-            cap.position = [0, size.y / 2 + capHeight / 2, 0]
-            entity.addChild(cap)
+            root.addChild(entity)
+        }
+        for (index, strip) in ArenaLayout.edgeStrips.enumerated() {
+            let size = SIMD3<Float>(Float(strip.size.x), Float(strip.size.y), Float(strip.size.z))
+            let entity = ModelEntity(mesh: .generateBox(size: size), materials: [ArenaMaterials.neon])
+            entity.name = "edge-strip-\(index)"
+            entity.position = SIMD3(Float(strip.position.x), Float(strip.position.y), Float(strip.position.z))
             root.addChild(entity)
         }
     }
@@ -297,10 +322,16 @@ enum ArenaBuilder {
             Float(tuning.chassisSize.y),
             Float(tuning.chassisSize.z)
         )
-        let car = ModelEntity(
-            mesh: .generateBox(size: [chassisSize.x * 0.92, 0.36, chassisSize.z * 0.96], cornerRadius: 0.05),
-            materials: [ArenaMaterials.paint]
-        )
+        // Faceted wedge hull, nose at -Z. Each ring is a cross-section: bottom, belt line (widest), top.
+        let hull = FacetedMesh.loft([
+            FacetedMesh.hexRing(z: -2.07, bottom: (0.16, -0.20), belt: (0.30, -0.13), top: (0.16, -0.07)),
+            FacetedMesh.hexRing(z: -1.75, bottom: (0.50, -0.26), belt: (0.62, -0.10), top: (0.48, 0.05)),
+            FacetedMesh.hexRing(z: -1.25, bottom: (0.70, -0.30), belt: (0.93, 0.06), top: (0.82, 0.20)),
+            FacetedMesh.hexRing(z: -0.55, bottom: (0.72, -0.30), belt: (0.93, 0.06), top: (0.80, 0.24)),
+            FacetedMesh.hexRing(z: 0.90, bottom: (0.72, -0.30), belt: (0.93, 0.08), top: (0.82, 0.28)),
+            FacetedMesh.hexRing(z: 2.07, bottom: (0.62, -0.27), belt: (0.88, 0.06), top: (0.76, 0.30)),
+        ])
+        let car = ModelEntity(mesh: hull, materials: [ArenaMaterials.paint])
         car.name = "car"
         let shape = ShapeResource.generateBox(size: chassisSize)
         car.components.set(CollisionComponent(shapes: [shape]))
@@ -322,81 +353,117 @@ enum ArenaBuilder {
         car.components.set(body)
         car.components.set(PhysicsMotionComponent())
 
-        let cabin = ModelEntity(
-            mesh: .generateBox(size: [1.28, 0.36, 1.35], cornerRadius: 0.06),
-            materials: [ArenaMaterials.glass]
-        )
-        cabin.position = [0, 0.3, 0.25]
-        car.addChild(cabin)
-
-        let hood = ModelEntity(
-            mesh: .generateBox(size: [1.55, 0.1, 1.25], cornerRadius: 0.03),
-            materials: [ArenaMaterials.paint]
-        )
-        hood.position = [0, 0.14, -1.15]
-        car.addChild(hood)
-
-        let spoiler = ModelEntity(
-            mesh: .generateBox(size: [1.45, 0.05, 0.28]),
-            materials: [ArenaMaterials.dark]
-        )
-        spoiler.position = [0, 0.52, 1.72]
-        car.addChild(spoiler)
-
-        for side in [-1, 1] as [Float] {
-            let skirt = ModelEntity(
-                mesh: .generateBox(size: [0.06, 0.05, chassisSize.z * 0.72]),
-                materials: [ArenaMaterials.neon]
-            )
-            skirt.position = [side * (chassisSize.x * 0.46), -0.08, 0]
-            car.addChild(skirt)
-
-            let lamp = ModelEntity(
-                mesh: .generateBox(size: [0.28, 0.08, 0.06]),
-                materials: [ArenaMaterials.headlamp]
-            )
-            lamp.position = [side * 0.48, 0.08, -chassisSize.z * 0.48]
-            car.addChild(lamp)
-
-            let tail = ModelEntity(
-                mesh: .generateBox(size: [0.32, 0.08, 0.05]),
-                materials: [ArenaMaterials.neon]
-            )
-            tail.position = [side * 0.5, 0.12, chassisSize.z * 0.48]
-            car.addChild(tail)
+        func part(
+            _ name: String,
+            _ mesh: MeshResource,
+            _ material: any Material,
+            at position: SIMD3<Float>,
+            orientation: simd_quatf = simd_quatf(angle: 0, axis: [0, 1, 0])
+        ) -> ModelEntity {
+            let entity = ModelEntity(mesh: mesh, materials: [material])
+            entity.name = name
+            entity.position = position
+            entity.orientation = orientation
+            car.addChild(entity)
+            return entity
         }
 
+        // Closed gold-glass canopy: raked windshield, flat roof, sloping rear glass.
+        let canopy = FacetedMesh.loft([
+            FacetedMesh.quadRing(z: -0.80, bottom: (0.66, 0.20), top: (0.64, 0.22)),
+            FacetedMesh.quadRing(z: -0.05, bottom: (0.66, 0.20), top: (0.44, 0.60)),
+            FacetedMesh.quadRing(z: 0.85, bottom: (0.66, 0.20), top: (0.44, 0.58)),
+            FacetedMesh.quadRing(z: 1.55, bottom: (0.66, 0.20), top: (0.60, 0.30)),
+        ])
+        _ = part("canopy", canopy, ArenaMaterials.canopy, at: .zero)
+
+        // Flush titanium skirts under the beltline.
+        for side in [-1, 1] as [Float] {
+            _ = part(
+                "skirt",
+                .generateBox(size: [0.05, 0.04, 2.5]),
+                ArenaMaterials.titanium,
+                at: [side * 0.74, -0.30, 0.2]
+            )
+        }
+
+        // Hidden headlights: a thin light line along the front crease, one segment per side of the nose.
+        for side in [-1, 1] as [Float] {
+            let start = SIMD2<Float>(side * 0.30, -2.065)
+            let end = SIMD2<Float>(side * 0.62, -1.74)
+            let delta = end - start
+            let length = simd_length(delta)
+            _ = part(
+                "front-light",
+                .generateBox(size: [length, 0.03, 0.035]),
+                ArenaMaterials.headlamp,
+                at: [(start.x + end.x) / 2, -0.115, (start.y + end.y) / 2],
+                orientation: simd_quatf(angle: atan2(-delta.y, delta.x), axis: [0, 1, 0])
+            )
+        }
+
+        // Full-width rear light bar, with a small high stop lamp at the base of the rear glass.
+        _ = part("rear-light", .generateBox(size: [1.62, 0.04, 0.04]), ArenaMaterials.neon, at: [0, 0.20, 2.085])
+        _ = part("stop-lamp", .generateBox(size: [0.32, 0.03, 0.03]), ArenaMaterials.neon, at: [0, 0.31, 1.62])
+
+        // Large flat rear wing on two struts.
+        _ = part(
+            "rear-wing",
+            .generateBox(size: [1.74, 0.035, 0.40]),
+            ArenaMaterials.paint,
+            at: [0, 0.62, 1.90],
+            orientation: simd_quatf(angle: -0.08, axis: [1, 0, 0])
+        )
+        for side in [-1, 1] as [Float] {
+            _ = part(
+                "wing-strut",
+                .generateBox(size: [0.05, 0.34, 0.07]),
+                ArenaMaterials.titanium,
+                at: [side * 0.5, 0.46, 1.90]
+            )
+        }
+
+        // Dark rear fascia with four round thruster nozzles. They glow while boost is active.
+        _ = part("rear-fascia", .generateBox(size: [1.30, 0.24, 0.02]), ArenaMaterials.titanium, at: [0, -0.08, 2.085])
+        var thrusters: [ModelEntity] = []
+        for x in [-0.54, -0.18, 0.18, 0.54] as [Float] {
+            let nozzle = part(
+                "thruster-nozzle",
+                .generateCylinder(height: 0.12, radius: 0.075),
+                ArenaMaterials.nozzleIdle,
+                at: [x, -0.08, 2.12],
+                orientation: simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+            )
+            thrusters.append(nozzle)
+        }
+
+        // Light wheels: thin black tire, three crossing slim spoke bars.
         var wheels: [ModelEntity] = []
         let hubs: [SIMD3<Float>] = [
-            [0.78, -0.02, -1.25],
-            [-0.78, -0.02, -1.25],
-            [0.78, -0.02, 1.28],
-            [-0.78, -0.02, 1.28],
+            [0.80, -0.02, -1.25],
+            [-0.80, -0.02, -1.25],
+            [0.80, -0.02, 1.28],
+            [-0.80, -0.02, 1.28],
         ]
         for hub in hubs {
             let pivot = Entity()
             pivot.position = hub
             pivot.orientation = simd_quatf(angle: .pi / 2, axis: [0, 0, 1])
             let wheel = ModelEntity(
-                mesh: .generateCylinder(height: 0.24, radius: 0.34),
+                mesh: .generateCylinder(height: 0.2, radius: 0.34),
                 materials: [ArenaMaterials.tire]
             )
+            for step in 0..<3 {
+                let spoke = ModelEntity(
+                    mesh: .generateBox(size: [0.04, 0.206, 0.56]),
+                    materials: [ArenaMaterials.spoke]
+                )
+                spoke.orientation = simd_quatf(angle: Float(step) * .pi / 3, axis: [0, 1, 0])
+                wheel.addChild(spoke)
+            }
             pivot.addChild(wheel)
             car.addChild(pivot)
             wheels.append(wheel)
-        }
-
-        var thrusters: [ModelEntity] = []
-        for side in [-1, 1] as [Float] {
-            let flame = ModelEntity(
-                mesh: .generateCylinder(height: 0.45, radius: 0.12),
-                materials: [ArenaMaterials.thruster]
-            )
-            flame.position = [side * 0.42, 0.02, chassisSize.z * 0.5 + 0.15]
-            flame.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
-            flame.scale = [0.4, 0.4, 0.4]
-            car.addChild(flame)
-            thrusters.append(flame)
         }
 
         var smoke: [ModelEntity] = []
@@ -414,5 +481,85 @@ enum ArenaBuilder {
         let spawn = ArenaLayout.spawnPosition
         car.position = SIMD3(Float(spawn.x), Float(spawn.y), Float(spawn.z))
         return (car, wheels, thrusters, smoke)
+    }
+}
+
+/// Flat-shaded convex solids lofted through cross-sections. Triangles are wound outward
+/// by checking each face against the solid's centroid, so ring order does not matter.
+@MainActor
+enum FacetedMesh {
+    typealias Section = (w: Float, y: Float)
+
+    /// Bottom-left, bottom-right, belt-right, top-right, top-left, belt-left.
+    static func hexRing(z: Float, bottom: Section, belt: Section, top: Section) -> [SIMD3<Float>] {
+        [
+            SIMD3(-bottom.w, bottom.y, z), SIMD3(bottom.w, bottom.y, z),
+            SIMD3(belt.w, belt.y, z), SIMD3(top.w, top.y, z),
+            SIMD3(-top.w, top.y, z), SIMD3(-belt.w, belt.y, z),
+        ]
+    }
+
+    static func quadRing(z: Float, bottom: Section, top: Section) -> [SIMD3<Float>] {
+        [
+            SIMD3(-bottom.w, bottom.y, z), SIMD3(bottom.w, bottom.y, z),
+            SIMD3(top.w, top.y, z), SIMD3(-top.w, top.y, z),
+        ]
+    }
+
+    static func loft(_ rings: [[SIMD3<Float>]]) -> MeshResource {
+        var triangles: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)] = []
+        for station in 0..<(rings.count - 1) {
+            let near = rings[station]
+            let far = rings[station + 1]
+            for index in near.indices {
+                let next = (index + 1) % near.count
+                triangles.append((near[index], near[next], far[next]))
+                triangles.append((near[index], far[next], far[index]))
+            }
+        }
+        for cap in [rings[0], rings[rings.count - 1]] {
+            for index in 1..<(cap.count - 1) {
+                triangles.append((cap[0], cap[index], cap[index + 1]))
+            }
+        }
+        return mesh(triangles)
+    }
+
+    private static func mesh(_ triangles: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)]) -> MeshResource {
+        var sum = SIMD3<Float>.zero
+        for triangle in triangles {
+            sum += triangle.0 + triangle.1 + triangle.2
+        }
+        let centroid = sum / Float(triangles.count * 3)
+
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        for triangle in triangles {
+            let a = triangle.0
+            var b = triangle.1
+            var c = triangle.2
+            var normal = simd_cross(b - a, c - a)
+            guard simd_length(normal) > 1e-6 else { continue }
+            if simd_dot(normal, (a + b + c) / 3 - centroid) < 0 {
+                swap(&b, &c)
+                normal = -normal
+            }
+            normal = simd_normalize(normal)
+            let base = UInt32(positions.count)
+            positions.append(contentsOf: [a, b, c])
+            normals.append(contentsOf: [normal, normal, normal])
+            indices.append(contentsOf: [base, base + 1, base + 2])
+        }
+
+        var descriptor = MeshDescriptor(name: "facets")
+        descriptor.positions = MeshBuffer(positions)
+        descriptor.normals = MeshBuffer(normals)
+        descriptor.primitives = .triangles(indices)
+        do {
+            return try MeshResource.generate(from: [descriptor])
+        } catch {
+            return .generateBox(size: [1, 0.4, 2])
+        }
     }
 }

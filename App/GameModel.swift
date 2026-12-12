@@ -119,6 +119,25 @@ final class GameModel {
             )
         }
 
+        scheduleBannerClear(token: token)
+    }
+
+    /// The car left the arena and was put back at the spawn. Counts as a crash: the combo drops, the score stays.
+    func respawnAfterFall() {
+        session.noteOutOfBounds()
+        nextBannerToken += 1
+        let token = nextBannerToken
+        banner = TrickBanner(
+            token: token,
+            title: String(localized: "trick.outOfBounds"),
+            lines: [String(localized: "trick.comboLost")],
+            points: nil,
+            isCrash: true
+        )
+        scheduleBannerClear(token: token)
+    }
+
+    private func scheduleBannerClear(token: Int) {
         bannerTask?.cancel()
         bannerTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2.8))
