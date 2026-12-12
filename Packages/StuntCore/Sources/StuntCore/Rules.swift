@@ -87,6 +87,11 @@ public struct VehicleTuning: Equatable, Sendable {
     public var linearDamping: Double
     public var groundedAngularDamping: Double
     public var airborneAngularDamping: Double
+    /// Extra spin damping in the air while no pitch or roll key is held, so a released flip winds down.
+    public var airborneIdleAngularDamping: Double
+    /// Share of pitch and roll torque available in the air without boost. Boost plus a charged meter gives the with-boost share.
+    public var airControlWithoutBoost: Double
+    public var airControlWithBoost: Double
     /// Collision box around the chassis, meters. +Z is the car's rear (forward is −Z).
     public var chassisSize: Vec3
 
@@ -116,6 +121,9 @@ public struct VehicleTuning: Equatable, Sendable {
         linearDamping: Double = 0.12,
         groundedAngularDamping: Double = 2.0,
         airborneAngularDamping: Double = 0.35,
+        airborneIdleAngularDamping: Double = 0.8,
+        airControlWithoutBoost: Double = 0.2,
+        airControlWithBoost: Double = 1.0,
         chassisSize: Vec3 = Vec3(x: 1.85, y: 0.72, z: 4.15)
     ) {
         self.mass = mass
@@ -143,6 +151,9 @@ public struct VehicleTuning: Equatable, Sendable {
         self.linearDamping = linearDamping
         self.groundedAngularDamping = groundedAngularDamping
         self.airborneAngularDamping = airborneAngularDamping
+        self.airborneIdleAngularDamping = airborneIdleAngularDamping
+        self.airControlWithoutBoost = airControlWithoutBoost
+        self.airControlWithBoost = airControlWithBoost
         self.chassisSize = chassisSize
     }
 

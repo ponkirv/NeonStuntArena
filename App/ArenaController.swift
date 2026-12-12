@@ -31,6 +31,16 @@ final class ArenaController {
     private var cameraReady = false
     private var loggedFirstUpdate = false
     private var nozzlesGlowing = false
+    private var gas: [GasJet] = []
+
+    /// DEBUG launch argument -demoFlip pretends the car is airborne, boosting, and pitching and rolling, for gas-puff screenshots.
+    private static let demoFlip: Bool = {
+        #if DEBUG
+        return CommandLine.arguments.contains("-demoFlip")
+        #else
+        return false
+        #endif
+    }()
 
     init(model: GameModel) {
         self.model = model
@@ -44,6 +54,7 @@ final class ArenaController {
         wheels = arena.wheels
         thrusters = arena.thrusters
         smoke = arena.smoke
+        gas = arena.gas
         rings = arena.rings
         searchlights = arena.searchlights
 
@@ -128,6 +139,7 @@ final class ArenaController {
                 freezeCar()
                 frozen = true
             }
+            setGas(pitch: 0, roll: 0)
             updateCamera(car: car, deltaTime: dt)
             return
         }
@@ -162,8 +174,17 @@ final class ArenaController {
         let sample = readSample(car: car)
         let outcome = model.advance(sample: sample, deltaTime: dt)
         apply(outcome.forces, to: car)
-        updateDamping(airborne: outcome.isAirborne, car: car)
-        updateVisuals(car: car, boostActive: outcome.boostActive, deltaTime: dt)
+        let rotating = outcome.command.pitch != 0 || outcome.command.roll != 0
+        updateDamping(airborne: outcome.isAirborne, rotating: rotating, car: car)
+        let thrusting = outcome.boostActive || Self.demoFlip
+        updateVisuals(car: car, boostActive: thrusting, deltaTime: dt)
+        if Self.demoFlip {
+            setGas(pitch: 1, roll: 1)
+        } else if outcome.isAirborne && outcome.boostActive {
+            setGas(pitch: Float(outcome.command.pitch), roll: Float(outcome.command.roll))
+        } else {
+            setGas(pitch: 0, roll: 0)
+        }
         updateSearchlights()
         updateCamera(car: car, deltaTime: dt)
     }
@@ -236,11 +257,23 @@ final class ArenaController {
         )
     }
 
-    private func updateDamping(airborne: Bool, car: ModelEntity) {
+    private func updateDamping(airborne: Bool, rotating: Bool, car: ModelEntity) {
         guard var body = car.components[PhysicsBodyComponent.self] else { return }
-        let tuning = VehicleTuning.standard
-        body.angularDamping = Float(airborne ? tuning.airborneAngularDamping : tuning.groundedAngularDamping)
+        body.angularDamping = Float(VehicleDynamics.angularDamping(isGrounded: !airborne, rotationInputHeld: rotating))
         car.components.set(body)
+    }
+
+    private func setGas(pitch: Float, roll: Float) {
+        for index in gas.indices {
+            let jet = gas[index]
+            let wantsPitch = jet.pitchSign != 0 && pitch * jet.pitchSign > 0.1
+            let wantsRoll = jet.rollSign != 0 && roll * jet.rollSign > 0.1
+            let on = wantsPitch || wantsRoll
+            guard on != jet.isOn, var emitter = jet.entity.components[ParticleEmitterComponent.self] else { continue }
+            emitter.isEmitting = on
+            jet.entity.components.set(emitter)
+            gas[index].isOn = on
+        }
     }
 
     private func updateVisuals(car: ModelEntity, boostActive: Bool, deltaTime: Double) {

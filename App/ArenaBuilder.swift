@@ -107,6 +107,18 @@ enum ArenaMaterials {
     )
 }
 
+/// One reaction-control gas jet. It fires when the rotation input has the sign it pushes against:
+/// the gas leaves the body the opposite way the car is turning.
+@MainActor
+struct GasJet {
+    var entity: Entity
+    /// Fires while command pitch has this sign (+1 is nose up). Zero means unused for pitch.
+    var pitchSign: Float
+    /// Fires while command roll has this sign (+1 is right side down). Zero means unused for roll.
+    var rollSign: Float
+    var isOn = false
+}
+
 @MainActor
 struct ArenaBuild {
     var root: Entity
@@ -114,6 +126,7 @@ struct ArenaBuild {
     var wheels: [ModelEntity]
     var thrusters: [ModelEntity]
     var smoke: [ModelEntity]
+    var gas: [GasJet]
     var rings: [Int: Entity]
     var searchlights: [SpotLight]
 }
@@ -138,6 +151,7 @@ enum ArenaBuilder {
             wheels: car.wheels,
             thrusters: car.thrusters,
             smoke: car.smoke,
+            gas: car.gas,
             rings: rings,
             searchlights: lights
         )
@@ -315,7 +329,7 @@ enum ArenaBuilder {
         root.addChild(wash)
     }
 
-    private static func makeCar() -> (car: ModelEntity, wheels: [ModelEntity], thrusters: [ModelEntity], smoke: [ModelEntity]) {
+    private static func makeCar() -> (car: ModelEntity, wheels: [ModelEntity], thrusters: [ModelEntity], smoke: [ModelEntity], gas: [GasJet]) {
         let tuning = VehicleTuning.standard
         let chassisSize = SIMD3<Float>(
             Float(tuning.chassisSize.x),
@@ -466,6 +480,29 @@ enum ArenaBuilder {
             wheels.append(wheel)
         }
 
+        // Reaction-control jets. Each is a point emitter that only emits while its rotation is being pushed.
+        // Pitch +1 raises the nose: gas leaves the nose underside going down and the rear deck going up.
+        // Roll +1 drops the right side: gas leaves the right side going up and the left side going down.
+        let jetSpecs: [(name: String, position: SIMD3<Float>, direction: SIMD3<Float>, pitch: Float, roll: Float)] = [
+            ("rcs-nose-down", [0, -0.27, -1.80], [0, -1, 0], 1, 0),
+            ("rcs-tail-up", [0, 0.31, 1.75], [0, 1, 0], 1, 0),
+            ("rcs-nose-up", [0, 0.05, -1.80], [0, 1, 0], -1, 0),
+            ("rcs-tail-down", [0, -0.28, 1.90], [0, -1, 0], -1, 0),
+            ("rcs-right-up", [0.88, 0.09, 0.40], [0, 1, 0], 0, 1),
+            ("rcs-left-down", [-0.76, -0.30, 0.40], [0, -1, 0], 0, 1),
+            ("rcs-right-down", [0.76, -0.30, 0.40], [0, -1, 0], 0, -1),
+            ("rcs-left-up", [-0.88, 0.09, 0.40], [0, 1, 0], 0, -1),
+        ]
+        var gas: [GasJet] = []
+        for spec in jetSpecs {
+            let jet = Entity()
+            jet.name = spec.name
+            jet.position = spec.position
+            jet.components.set(gasEmitter(direction: spec.direction))
+            car.addChild(jet)
+            gas.append(GasJet(entity: jet, pitchSign: spec.pitch, rollSign: spec.roll))
+        }
+
         var smoke: [ModelEntity] = []
         for index in 0..<3 {
             let puff = ModelEntity(
@@ -480,7 +517,30 @@ enum ArenaBuilder {
 
         let spawn = ArenaLayout.spawnPosition
         car.position = SIMD3(Float(spawn.x), Float(spawn.y), Float(spawn.z))
-        return (car, wheels, thrusters, smoke)
+        return (car, wheels, thrusters, smoke, gas)
+    }
+
+    private static func gasEmitter(direction: SIMD3<Float>) -> ParticleEmitterComponent {
+        var emitter = ParticleEmitterComponent()
+        emitter.isEmitting = false
+        emitter.emitterShape = .point
+        emitter.birthLocation = .surface
+        emitter.birthDirection = .local
+        emitter.emissionDirection = direction
+        emitter.speed = 4
+        emitter.speedVariation = 1.2
+        emitter.mainEmitter.birthRate = 260
+        emitter.mainEmitter.lifeSpan = 0.35
+        emitter.mainEmitter.lifeSpanVariation = 0.1
+        emitter.mainEmitter.size = 0.1
+        emitter.mainEmitter.sizeVariation = 0.04
+        emitter.mainEmitter.spreadingAngle = 0.3
+        emitter.mainEmitter.blendMode = .additive
+        emitter.mainEmitter.color = .evolving(
+            start: .single(NSColor(red: 0.95, green: 1, blue: 1, alpha: 1)),
+            end: .single(NSColor(red: 0.3, green: 0.85, blue: 1, alpha: 0))
+        )
+        return emitter
     }
 }
 

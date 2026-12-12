@@ -127,6 +127,12 @@ public enum VehicleDynamics {
     /// Forward speed (m/s) below which a held S counts as backing up for steering.
     public static let reverseSteerDeadband: Double = 0.5
 
+    /// Spin damping for the body: grounded, in the air while flipping, or in the air with no rotation key held.
+    public static func angularDamping(isGrounded: Bool, rotationInputHeld: Bool, tuning: VehicleTuning = .standard) -> Double {
+        if isGrounded { return tuning.groundedAngularDamping }
+        return rotationInputHeld ? tuning.airborneAngularDamping : tuning.airborneIdleAngularDamping
+    }
+
     public static func forces(
         command: DriveCommand,
         velocity: Vec3,
@@ -157,8 +163,11 @@ public enum VehicleDynamics {
             || (abs(forwardSpeed) <= VehicleDynamics.reverseSteerDeadband && command.longitudinal < 0)
         let travelSign: Double = reversing ? -1 : 1
         let torqueY = isGrounded ? -command.steer * travelSign * tuning.yawTorque * steerAuthority : 0
-        let torqueX = command.pitch * tuning.pitchTorque
-        let torqueZ = -command.roll * tuning.rollTorque
+        // In the air, boost (with a charged meter: the session only reports boostActive then) restores full
+        // pitch and roll authority. Without it the car only nudges.
+        let airAuthority = isGrounded ? 1 : (command.boostActive ? tuning.airControlWithBoost : tuning.airControlWithoutBoost)
+        let torqueX = command.pitch * tuning.pitchTorque * airAuthority
+        let torqueZ = -command.roll * tuning.rollTorque * airAuthority
 
         var world = Vec3.zero
         let speed = velocity.length
