@@ -124,6 +124,9 @@ public enum ControlMapping {
 }
 
 public enum VehicleDynamics {
+    /// Forward speed (m/s) below which a held S counts as backing up for steering.
+    public static let reverseSteerDeadband: Double = 0.5
+
     public static func forces(
         command: DriveCommand,
         velocity: Vec3,
@@ -149,7 +152,11 @@ public enum VehicleDynamics {
 
         let speedScale = min(1, abs(forwardSpeed) / max(tuning.steerSpeedForFullYaw, 0.001))
         let steerAuthority = min(1, max(0, tuning.steerAuthorityAtRest + (1 - tuning.steerAuthorityAtRest) * speedScale))
-        let torqueY = isGrounded ? -command.steer * tuning.yawTorque * steerAuthority : 0
+        // Backing up turns the nose the other way, like a real car: S+A backs toward the car's left.
+        let reversing = forwardSpeed < -VehicleDynamics.reverseSteerDeadband
+            || (abs(forwardSpeed) <= VehicleDynamics.reverseSteerDeadband && command.longitudinal < 0)
+        let travelSign: Double = reversing ? -1 : 1
+        let torqueY = isGrounded ? -command.steer * travelSign * tuning.yawTorque * steerAuthority : 0
         let torqueX = command.pitch * tuning.pitchTorque
         let torqueZ = -command.roll * tuning.rollTorque
 

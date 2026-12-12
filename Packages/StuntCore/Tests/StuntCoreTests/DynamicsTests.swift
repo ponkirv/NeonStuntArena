@@ -105,7 +105,7 @@ import Testing
         isGrounded: true,
         tuning: tuning
     )
-    #expect(abs(reversing.torqueY + tuning.yawTorque) < 1e-6)
+    #expect(abs(reversing.torqueY - tuning.yawTorque) < 1e-6)
 
     let airBoost = VehicleDynamics.forces(
         command: DriveCommand(longitudinal: 0, steer: 0, pitch: 1, roll: 0, boostActive: true, thrustMultiplier: tuning.boostMultiplier, reset: false),
@@ -194,4 +194,25 @@ import Testing
     #expect(crashed.worldTorqueX == 0)
     #expect(crashed.worldTorqueY == 0)
     #expect(crashed.worldTorqueZ == 0)
+}
+
+@Test func reverseSteeringBacksTowardTheSteeredSide() {
+    let tuning = VehicleTuning.standard
+    func yaw(steer: Double, longitudinal: Double, forwardSpeed: Double) -> Double {
+        VehicleDynamics.forces(
+            command: DriveCommand(longitudinal: longitudinal, steer: steer, pitch: 0, roll: 0, boostActive: false, thrustMultiplier: 1, reset: false),
+            velocity: Vec3(x: 0, y: 0, z: -forwardSpeed),
+            orientation: .identity,
+            isGrounded: true,
+            tuning: tuning
+        ).torqueY
+    }
+    // Forward + left yaws the nose left (positive Y), reverse + left yaws it right.
+    #expect(yaw(steer: -1, longitudinal: 1, forwardSpeed: 10) > 0)
+    #expect(yaw(steer: -1, longitudinal: -1, forwardSpeed: -5) < 0)
+    #expect(yaw(steer: 1, longitudinal: -1, forwardSpeed: -5) > 0)
+    // Holding S from a standstill already steers like reverse.
+    #expect(yaw(steer: -1, longitudinal: -1, forwardSpeed: 0) < 0)
+    // Braking while still rolling forward keeps forward steering.
+    #expect(yaw(steer: -1, longitudinal: -1, forwardSpeed: 6) > 0)
 }
