@@ -267,20 +267,13 @@ final class ArenaController {
         case .none:
             return
         case .demo:
-            switch pressDriver.phase {
-            case .runUp:
-                // Chase down the run-up.
-                desired = position + SIMD3<Float>(0, 2.8, 8.4)
-                look = position + SIMD3<Float>(0, 0.8, 0)
-            case .climb:
-                // Low side angle as the car climbs the ramp.
-                desired = SIMD3<Float>(position.x - 13, 2.6, position.z + 5)
-                look = position + SIMD3<Float>(0, 0.6, 0)
-            case .flip, .level, .landed:
-                // Side camera that tracks the car past the ramp, so the whole flip stays in frame.
-                desired = SIMD3<Float>(position.x - 15, max(4.5, position.y + 1.2), position.z + 3)
-                look = position + SIMD3<Float>(0, 0.4, 0)
-            }
+            // One fixed high side camera for the whole run, on the car's right and just past it
+            // toward the far wall. Staying on the right keeps it out of the launch hoop 9 m past
+            // the ramp lip, which a camera placed ahead of the car crossed on the run-up. The aim
+            // point sits toward +Z so the arena floor, ramps, and neon rings stay behind the car.
+            // Kept at x <= 30 to clear the corner poles.
+            desired = SIMD3<Float>(min(position.x + 10, 30), max(11, position.y + 5), position.z - 7)
+            look = position + SIMD3<Float>(-2, -1.5, 5)
         case .shot(.hero):
             desired = position + SIMD3<Float>(-3.3, 0.75, -4.1)
             look = position + SIMD3<Float>(0, 0.1, -0.2)

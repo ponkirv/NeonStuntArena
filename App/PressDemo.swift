@@ -37,7 +37,9 @@ enum PressMode: Equatable {
     }()
 
     /// Where a run starts: in line with the large ramp, which sits at x = 20 and climbs toward -Z.
-    static let runStart = SIMD3<Float>(20, 0.5, 26)
+    /// Starting at z = 8 instead of 26 keeps the lip speed down, so the jump lands on the floor
+    /// well before the far wall instead of sometimes reaching it.
+    static let runStart = SIMD3<Float>(20, 0.5, 8)
 }
 
 /// Scripted inputs for the press demo, decided from the car's pose each frame.
@@ -57,6 +59,9 @@ struct PressDriver {
     private var lastPitch: Double?
     private var lastUp: SIMD3<Float>?
     private var wasAirborne = false
+    /// Backward rotation since takeoff, in radians. Positive is nose up (backflip direction).
+    private var backTurn = 0.0
+    private var backRate = 0.0
 
     var wantsRestart: Bool { phase == .landed && phaseTime > 2.2 }
     /// True once the car is back on the ground after the jump, so the demo can stop it before the wall.
@@ -70,6 +75,8 @@ struct PressDriver {
         lastPitch = nil
         lastUp = nil
         wasAirborne = false
+        backTurn = 0
+        backRate = 0
     }
 
     /// Signed rotation about the car's right axis since the previous frame, in radians.
@@ -91,6 +98,17 @@ struct PressDriver {
         if airborne {
             airborneTime += deltaTime
         }
+        if airborne && !wasAirborne {
+            backTurn = 0
+            backRate = 0
+            lastUp = up
+        }
+        if airborne, let lastUp {
+            let step = Self.pitchStep(from: lastUp, to: up, right: right)
+            backTurn += step
+            backRate = deltaTime > 0 ? step / deltaTime : 0
+        }
+        if airborne { lastUp = up }
         if airborne != wasAirborne {
             let air = airborneTime
             let turn = turned
@@ -111,22 +129,21 @@ struct PressDriver {
             }
         case .flip:
             keys = [.brake, .boost]
-            if let lastUp {
-                turned += Self.pitchStep(from: lastUp, to: up, right: right)
-            }
-            lastUp = up
-            // Stop the flip once most of a full turn is done, so the car lands on its wheels.
-            if phaseTime > 0.55 || !airborne {
+            turned = backTurn
+            // Keep the boosted backflip going until the nose has come up past vertical.
+            if backTurn > 1.75 || phaseTime > 0.9 || !airborne {
                 enter(.level)
             }
         case .level:
+            turned = backTurn
             if airborne {
-                if let lastUp {
-                    turned += Self.pitchStep(from: lastUp, to: up, right: right)
+                // Keep rotating backward under boost until the car is past inverted and heading
+                // nose down, then counter-rotate so it levels out and lands on its wheels.
+                if backTurn < 3.6 {
+                    keys = [.brake, .boost]
+                } else if backRate > 0.3 && backTurn > 4.6 {
+                    keys = [.throttle, .boost]
                 }
-                lastUp = up
-                // Counter-rotate to kill the backflip spin, then coast to the landing.
-                if phaseTime < 0.32 { keys = [.throttle, .boost] }
             } else {
                 enter(.landed)
             }
