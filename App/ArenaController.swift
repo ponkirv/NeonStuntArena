@@ -212,7 +212,9 @@ final class ArenaController {
         switch pressMode {
         case .none:
             return
-        case .demo:
+        case .demo, .shot(.air), .shot(.hud):
+            // The air and HUD stills use the same scripted run as the demo, so the air shot
+            // catches the boosted backflip and the HUD shot catches the scored landing.
             if !pressPlaced || pressDriver.wantsRestart {
                 pressPlaced = true
                 pressDriver.reset()
@@ -237,10 +239,15 @@ final class ArenaController {
                 car.components.set(motion)
             }
         case .shot(let shot):
+            if shot == .air || shot == .hud { break }
             if !pressPlaced {
                 pressPlaced = true
-                if shot == .hud || shot == .boost {
+                if shot == .hud {
                     snapCar(to: PressMode.runStart, yaw: 0)
+                } else if shot == .boost {
+                    // Open floor away from the ground hoops, so the rear three-quarter view of the
+                    // glowing nozzles is not blocked by the hoop beside the ramp run-up start.
+                    snapCar(to: SIMD3<Float>(-4, 0.5, 30), yaw: 0)
                 }
                 cameraReady = false
             }
@@ -266,7 +273,7 @@ final class ArenaController {
         switch pressMode {
         case .none:
             return
-        case .demo:
+        case .demo, .shot(.air), .shot(.hud):
             // One fixed high side camera for the whole run, on the car's right and just past it
             // toward the far wall. Staying on the right keeps it out of the launch hoop 9 m past
             // the ramp lip, which a camera placed ahead of the car crossed on the run-up. The aim
@@ -284,7 +291,7 @@ final class ArenaController {
             desired = position + SIMD3<Float>(8.5, 2.4, 1.5)
             look = position + SIMD3<Float>(0, 0.6, 0)
         case .shot(.boost):
-            desired = position - forward * 5.0 + SIMD3<Float>(1.2, 1.1, 0)
+            desired = position - forward * 5.5 + SIMD3<Float>(2.4, 1.4, 0)
             look = position + SIMD3<Float>(0, 0.3, 0)
         case .shot(.hud):
             let carPosition = Vec3(x: Double(position.x), y: Double(position.y), z: Double(position.z))
