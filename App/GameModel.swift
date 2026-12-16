@@ -74,8 +74,18 @@ final class GameModel {
         cameraMode = cameraMode == .chase ? .hood : .chase
     }
 
+    #if DEBUG
+    /// Scripted keys that replace the keyboard while a press demo or still is running.
+    var scriptedKeys: Set<PlayKey>?
+    #endif
+
     func advance(sample: VehicleSample, deltaTime: Double) -> TickOutcome {
-        let input = KeyBindings.driveInput(held: held, reset: resetQueued)
+        var input = KeyBindings.driveInput(held: held, reset: resetQueued)
+        #if DEBUG
+        if let scriptedKeys {
+            input = KeyBindings.driveInput(held: scriptedKeys, reset: resetQueued)
+        }
+        #endif
         resetQueued = false
         let outcome = session.advance(sample: sample, input: input, deltaTime: deltaTime)
         speedMPH = outcome.speedMPH

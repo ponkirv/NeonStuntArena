@@ -32,6 +32,12 @@ final class ArenaController {
     private var loggedFirstUpdate = false
     private var nozzlesGlowing = false
     private var gas: [GasJet] = []
+    #if DEBUG
+    private let pressMode = PressMode.current
+    private var pressDriver = PressDriver()
+    private var pressPlaced = false
+    private var pressTime = 0.0
+    #endif
 
     /// DEBUG launch argument -demoFlip pretends the car is airborne, boosting, and pitching and rolling, for gas-puff screenshots.
     private static let demoFlip: Bool = {
@@ -111,6 +117,11 @@ final class ArenaController {
     private func frame(deltaTime: Double) {
         let dt = min(max(deltaTime, 0), 0.05)
         guard let car else { return }
+        #if DEBUG
+        if pressMode != .none {
+            updatePressSetup(car: car, deltaTime: dt)
+        }
+        #endif
         if !loggedFirstUpdate {
             loggedFirstUpdate = true
             SceneLog.logger.info(
@@ -186,8 +197,118 @@ final class ArenaController {
             setGas(pitch: 0, roll: 0)
         }
         updateSearchlights()
+        #if DEBUG
+        if pressMode != .none {
+            pressTime += dt
+            updatePressCamera(car: car, outcome: outcome, deltaTime: dt)
+            return
+        }
+        #endif
         updateCamera(car: car, deltaTime: dt)
     }
+
+    #if DEBUG
+    private func updatePressSetup(car: ModelEntity, deltaTime: Double) {
+        switch pressMode {
+        case .none:
+            return
+        case .demo:
+            if !pressPlaced || pressDriver.wantsRestart {
+                pressPlaced = true
+                pressDriver.reset()
+                model.restart()
+                appliedRestart = model.restartToken
+                snapCar(to: PressMode.runStart, yaw: 0)
+                for ring in rings.values { ring.isEnabled = true }
+                wheelSpin = 0
+                simTime = 0
+                cameraReady = false
+                pressTime = 0
+            }
+            let airborne = !groundContact(car: car, origin: car.position(relativeTo: nil))
+            model.scriptedKeys = pressDriver.update(
+                position: car.position(relativeTo: nil),
+                orientation: car.orientation(relativeTo: nil),
+                airborne: airborne,
+                deltaTime: deltaTime
+            )
+            if pressDriver.isLanded, var motion = car.components[PhysicsMotionComponent.self] {
+                motion.linearVelocity *= 0.9
+                car.components.set(motion)
+            }
+        case .shot(let shot):
+            if !pressPlaced {
+                pressPlaced = true
+                if shot == .hud || shot == .boost {
+                    snapCar(to: PressMode.runStart, yaw: 0)
+                }
+                cameraReady = false
+            }
+            switch shot {
+            case .air:
+                model.scriptedKeys = [.brake, .boost]
+            case .boost:
+                model.scriptedKeys = [.boost]
+            case .hud:
+                model.scriptedKeys = [.throttle, .boost]
+            case .hero, .overview:
+                model.scriptedKeys = []
+            }
+        }
+    }
+
+    private func updatePressCamera(car: Entity, outcome: TickOutcome, deltaTime: Double) {
+        let position = car.position(relativeTo: nil)
+        let yaw = yawAngle(car.orientation(relativeTo: nil))
+        let forward = SIMD3<Float>(sin(yaw), 0, -cos(yaw))
+        var desired = position
+        var look = position
+        switch pressMode {
+        case .none:
+            return
+        case .demo:
+            switch pressDriver.phase {
+            case .runUp:
+                // Chase down the run-up.
+                desired = position + SIMD3<Float>(0, 2.8, 8.4)
+                look = position + SIMD3<Float>(0, 0.8, 0)
+            case .climb:
+                // Low side angle as the car climbs the ramp.
+                desired = SIMD3<Float>(position.x - 13, 2.6, position.z + 5)
+                look = position + SIMD3<Float>(0, 0.6, 0)
+            case .flip, .level, .landed:
+                // Side camera that tracks the car past the ramp, so the whole flip stays in frame.
+                desired = SIMD3<Float>(position.x - 15, max(4.5, position.y + 1.2), position.z + 3)
+                look = position + SIMD3<Float>(0, 0.4, 0)
+            }
+        case .shot(.hero):
+            desired = position + SIMD3<Float>(-3.3, 0.75, -4.1)
+            look = position + SIMD3<Float>(0, 0.1, -0.2)
+        case .shot(.overview):
+            desired = SIMD3<Float>(-34, 30, 52)
+            look = SIMD3<Float>(0, 0, -6)
+        case .shot(.air):
+            desired = position + SIMD3<Float>(8.5, 2.4, 1.5)
+            look = position + SIMD3<Float>(0, 0.6, 0)
+        case .shot(.boost):
+            desired = position - forward * 5.0 + SIMD3<Float>(1.2, 1.1, 0)
+            look = position + SIMD3<Float>(0, 0.3, 0)
+        case .shot(.hud):
+            let carPosition = Vec3(x: Double(position.x), y: Double(position.y), z: Double(position.z))
+            let chase = ArenaLayout.chaseCameraPosition(carPosition: carPosition, yawRadians: Double(yaw))
+            let target = ArenaLayout.chaseLookTarget(carPosition: carPosition)
+            desired = SIMD3(Float(chase.x), Float(chase.y), Float(chase.z))
+            look = SIMD3(Float(target.x), Float(target.y), Float(target.z))
+        }
+        if !cameraReady {
+            smoothedCamera = desired
+            cameraReady = true
+        } else {
+            smoothedCamera += (desired - smoothedCamera) * min(1, Float(deltaTime) * 4)
+        }
+        camera.look(at: look, from: smoothedCamera, relativeTo: nil)
+    }
+    #endif
 
     private var spawnPosition: SIMD3<Float> {
         let spawn = ArenaLayout.spawnPosition
